@@ -60,7 +60,6 @@
   var curStore = lsGet("pp-store");
   var addingStore = false;
   var confirmStoreDel = false;
-  var confirmClean = false;
 
   function h(tag, attrs) {
     var e = document.createElement(tag);
@@ -1328,6 +1327,19 @@
     if (!db) return;
     var group = it.grp ? items.filter(function (i) { return i.grp === it.grp; }) : [];
     if (!group.some(function (i) { return i.id === it.id; })) group.push(it);
+    if (done) {
+      /* Gekauft = direkt von der Liste nehmen (der Verlauf für „Oft gekauft“ wird trotzdem gemerkt) */
+      var saved = [];
+      group.forEach(function (g) {
+        if (g.done) return;
+        bumpHist(g);
+        var data = Object.assign({}, g); delete data.id;
+        saved.push({ id: g.id, data: data });
+        db.doc("shop/" + g.id).delete().catch(writeFail);
+      });
+      if (saved.length) toast("„" + it.name + "“ abgehakt.", "Rückgängig", function () { saved.forEach(function (x) { db.doc("shop/" + x.id).set(x.data).catch(writeFail); }); });
+      return;
+    }
     group.forEach(function (g) {
       if (!!g.done === !!done && g.id !== it.id) return;
       if (done) bumpHist(g);
@@ -1374,6 +1386,10 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 113, t: ["Einkauf: Abgehakte Artikel verschwinden sofort von der Liste. „Alle aufräumen“ gibt es nicht mehr. Ein Fehlklick lässt sich mit „Rückgängig“ zurücknehmen."] },
+    { v: 112, t: ["Kochbuch: „📋 Von Webseite“. Rezepttext von einer Webseite kopieren, einfügen, und die App liest Namen, Zutaten, Zubereitung und Dauer heraus. Vor dem Speichern könnt ihr alles prüfen."] },
+    { v: 111, t: ["Der „+“-Knopf auf Heute ist wieder entfernt."] },
+    { v: 110, t: ["Essensplan neu gedacht: Abende lassen sich als „🍲 Kochabend“ markieren. An euren Reste-Tagen (einstellbar, auch jede 2. Woche) steht beim Mittag „↩ Reste“ und ihr wählt, von welchem Kochabend.", "Gerichte: neu „Passt zu: Mittag / Abend / Beides“ und „gut als Reste“. Im Kochbuch gibt es dafür die Liste „Gerichte einstufen“. Der Würfel nimmt für den Abend nur Abendgerichte und für Kochabende nur Reste-Gerichte.", "Woche würfeln: auf Wunsch sucht die App selbst Kochabende aus (Zahl einstellbar) und lässt die Reste-Mittage in Ruhe."] },
     { v: 109, t: ["Die Überblick-Karte oben auf Heute ist wieder entfernt."] },
     { v: 108, t: ["Der Umschalter „Nach Raum“ im Putzplan und der Fortschrittskreis auf Heute sind wieder entfernt."] },
     { v: 107, t: ["Neu: Gänge im Einkauf. Unter „Gänge bearbeiten“ legt ihr für jeden Laden eigene Gänge an, benennt sie um, löscht sie und ändert die Reihenfolge.", "Putzplan: Aufgaben nach rechts wischen = erledigt. Gelöschte Aufgaben und Artikel lassen sich mit „Rückgängig“ zurückholen.", "Putzplan: Umschalter „Nach Fälligkeit / Nach Raum“.", "Heute: Karte mit Fortschrittsring und Konfetti, wenn alles erledigt ist. Dazu ein „+“ zum schnellen Hinzufügen von Aufgabe, Termin, Ausgabe oder Artikel.", "Kleine Verschönerungen: Symbole in leeren Listen, weichere Karten, neue Einträge gleiten ein."] },
@@ -1511,14 +1527,6 @@
       curStore = null; toast("„" + st.name + "“ wurde entfernt.");
     }).catch(writeFail);
   }
-  function cleanBought(st) {
-    confirmClean = false;
-    var chain = Promise.resolve();
-    items.filter(function (i) { return i.store === st.id && i.done; }).forEach(function (i) {
-      chain = chain.then(function () { return db.doc("shop/" + i.id).delete(); });
-    });
-    chain.catch(writeFail);
-  }
 
   function siblings(it) { return it.grp ? items.filter(function (i) { return i.grp === it.grp && i.id !== it.id && storeName(i.store); }) : []; }
   function alsoLabel(it) {
@@ -1631,7 +1639,7 @@
 
     list.forEach(function (s) {
       bar.append(h("button", { class: "store", type: "button", "aria-pressed": String(s.id === curStore), onclick: function () {
-        curStore = s.id; lsSet("pp-store", s.id); addingStore = false; confirmStoreDel = false; confirmClean = false; renderShop();
+        curStore = s.id; lsSet("pp-store", s.id); addingStore = false; confirmStoreDel = false; renderShop();
       } }, s.name, h("span", { class: "cnt" }, String(shopCount(s.id)))));
     });
     bar.append(h("button", { class: "store add", type: "button", onclick: function () { addingStore = true; renderShop(); $("newstore").focus(); } }, "+ Laden"));
@@ -1763,8 +1771,8 @@
       }
     }
 
-    if (done.length || favEl || stockEl) {
-      body.append(h("div", { class: "shopeditrow" }, done.length ? h("button", { class: "linkbtn", type: "button", onclick: function () { askBudget(st.id); } }, "Ausgabe eintragen") : null, h("button", { class: "linkbtn", type: "button", onclick: function () { doneEdit = !doneEdit; editItemId = null; chipEdit = null; renderShop(); } }, doneEdit ? "Fertig" : "Einzelne bearbeiten")));
+    if (true) {
+      body.append(h("div", { class: "shopeditrow" }, h("button", { class: "linkbtn", type: "button", onclick: function () { askBudget(st.id); } }, "Ausgabe eintragen"), (favEl || stockEl) ? h("button", { class: "linkbtn", type: "button", onclick: function () { doneEdit = !doneEdit; editItemId = null; chipEdit = null; renderShop(); } }, doneEdit ? "Fertig" : "Einzelne bearbeiten") : null));
     }
     if (done.length || favEl) {
       var chips = null;
@@ -1784,21 +1792,11 @@
         chips = h("div", { class: "bought" });
         done.forEach(function (it) { chips.append(h("button", { class: "bchip" + (shopJustDone[it.id] ? " arrive" : ""), type: "button", onclick: function () { setDone(it, false); } }, it.name)); });
       }
-      var cleanRow = h("div", { class: "row" });
-      if (!done.length) cleanRow = null;
-      else if (confirmClean) {
-        cleanRow.append(
-          h("button", { class: "linkbtn danger", type: "button", onclick: function () { cleanBought(st); } }, "Ja, alle löschen"),
-          h("button", { class: "linkbtn", type: "button", onclick: function () { confirmClean = false; renderShop(); } }, "Abbrechen"));
-      } else {
-        cleanRow.append(
-          h("button", { class: "linkbtn", type: "button", onclick: function () { confirmClean = true; renderShop(); } }, "Alle aufräumen"));
-      }
       body.append(h("section", { class: "group" },
         done.length ? h("h2", null, "Schon gekauft", h("span", { class: "n" }, String(done.length))) : h("h2", null, "Oft gekauft"),
         favEl && done.length ? h("p", { class: "slabel2" }, "Oft gekauft") : null, favEl,
         favEl && done.length ? h("p", { class: "slabel2" }, "Heute gekauft") : null,
-        chips, cleanRow));
+        chips));
     }
     if (stockEl) body.append(stockEl);
 
@@ -2010,10 +2008,40 @@
       outLunch: doc.outLunch === true, noteLunch: String(doc.noteLunch || ""),
       outDinner: doc.outDinner === true, noteDinner: String(doc.noteDinner || ""),
       listedLunch: doc.listedLunch === true, listedDinner: doc.listedDinner === true,
-      kindLunch: kindOk(doc.kindLunch), kindDinner: kindOk(doc.kindDinner)
+      kindLunch: kindOk(doc.kindLunch), kindDinner: kindOk(doc.kindDinner),
+      cook: doc.cook === true, restFrom: typeof doc.restFrom === "string" ? doc.restFrom : ""
     };
   }
   var SLOTS = ["lunch", "dinner"];
+  /* Passt ein Gericht zu Mittag/Abend? (meal: "lunch" | "dinner" | "both"; nicht gesetzt = beides) */
+  function mealOk(r, slot) { return r.meal === "lunch" ? slot === "lunch" : r.meal === "dinner" ? slot === "dinner" : true; }
+  /* Reste-Regel: pro Wochentag (0 = Mo) "", "all", "even" (gerade Kalenderwoche) oder "odd" */
+  var rulesDoc = null;
+  function restRule() { return rulesDoc && rulesDoc.rest && typeof rulesDoc.rest === "object" ? rulesDoc.rest : { "2": "all", "3": "even", "4": "all" }; }
+  function isRestDay(ds) {
+    var n = dn(ds), m = restRule()[(n + 3) % 7];
+    if (!m) return false;
+    if (m === "all") return true;
+    var wk = isoWeek(n);
+    return m === "even" ? wk % 2 === 0 : wk % 2 === 1;
+  }
+  function restActive(ds, st) { st = st || slotsOf(plan[ds]); return st.restFrom !== "none" && (!!st.restFrom || isRestDay(ds)); }
+  function cookCandidates(ds) {
+    var n = dn(ds), out = [];
+    for (var k = 1; k <= 7; k++) { var d2 = dnToStr(n - k), s2 = slotsOf(plan[d2]); if (s2.cook && s2.dinner.some(function (x) { return !x.side; })) out.push(d2); }
+    return out;
+  }
+  function dinnerNames(d2) {
+    return slotsOf(plan[d2]).dinner.filter(function (x) { return !x.side; }).map(function (x) {
+      var rec = (recipes || []).filter(function (r) { return r.id === x.id; })[0]; return rec ? rec.name : x.name; }).join(" + ");
+  }
+  function restSource(ds) {
+    var st = slotsOf(plan[ds]);
+    if (st.restFrom && st.restFrom !== "none" && slotsOf(plan[st.restFrom]).dinner.length) return { ds: st.restFrom, auto: false };
+    var c = cookCandidates(ds);
+    return { ds: c[0] || "", auto: true };
+  }
+  function restText(ds) { var src = restSource(ds); return src.ds ? dinnerNames(src.ds) + " (" + WD[(dn(src.ds) + 3) % 7] + ")" : ""; }
   var MARK_NAMES = { out: "Auswärts", snack: "Snack", prep: "Mealprep" };
   function kindOk(k) { return k === "snack" || k === "prep" ? k : "out"; }
   function capOf(slot) { return slot.charAt(0).toUpperCase() + slot.slice(1); }
@@ -2079,8 +2107,28 @@
     }
   }
 
+  function renderRate() {
+    var det = $("ratebox"), box = $("raterows");
+    if (!det || !box) return;
+    det.hidden = cookTab === "stats" || !(recipes && recipes.length);
+    if (det.hidden) return;
+    var list = recipes.filter(function (r) { return !isSide(r); }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name), "de"); });
+    var open = list.filter(function (r) { return !r.meal; }).length;
+    $("ratesum").textContent = "Gerichte einstufen" + (open ? " (" + open + " offen)" : "");
+    box.replaceChildren();
+    list.forEach(function (r) {
+      var set = function (patch) { if (db) db.doc("recipes/" + r.id).update(patch).catch(writeFail); };
+      var btns = h("span", { class: "rbtns" });
+      [["lunch", "M"], ["dinner", "A"], ["both", "M+A"]].forEach(function (o) {
+        btns.append(h("button", { type: "button", class: "rb", "aria-pressed": String(r.meal === o[0]), "aria-label": r.name + ": " + ({ lunch: "nur Mittag", dinner: "nur Abend", both: "Mittag und Abend" })[o[0]], onclick: function () { set({ meal: o[0] }); } }, o[1]));
+      });
+      btns.append(h("button", { type: "button", class: "rb", "aria-pressed": String(r.reste === true), "aria-label": r.name + ": gut als Reste", onclick: function () { set({ reste: r.reste !== true }); } }, "🍲"));
+      box.append(h("div", { class: "raterow" }, h("span", { class: "rname" }, r.name), btns));
+    });
+  }
   function renderCook() {
     renderLabels();
+    renderRate();
     var box = $("cookmain");
     box.replaceChildren();
     if (recipes === null) { $("cookhead").textContent = "Kochbuch wird geladen …"; $("pickbar").hidden = true; return; }
@@ -2338,7 +2386,23 @@
       h("div", { class: "scrow" }, scaleInput("⚡", draft.effort, "Aufwand", function (n) { draft.effort = n; renderEditor(); }), h("span", { class: "hint" }, draft.effort ? EFFORT_NAMES[draft.effort] : "keine Angabe")));
     var timeIn = h("div", { class: "fl" }, h("span", null, "Zubereitungszeit"),
       h("div", { class: "scrow" }, scaleInput("🕐", tc0, "Zeit", function (n) { draft.minutes = n ? TIME_CATS[n - 1].rep : 0; renderEditor(); }), h("span", { class: "hint" }, tc0 ? TIME_CATS[tc0 - 1].label : "keine Angabe")));
-    var panel = h("div", { class: "panel" }, h("h2", null, draft.id ? "Gericht bearbeiten" : "Neues Gericht"), nameIn, effIn, timeIn);
+    if (draft.meal === undefined) { var r0 = (recipes || []).filter(function (x) { return x.id === draft.id; })[0]; draft.meal = r0 && r0.meal ? r0.meal : ""; draft.reste = !!(r0 && r0.reste === true); }
+    var mealIn = h("div", { class: "fl" }, h("span", null, "Passt zu"),
+      h("div", { class: "seg", role: "group", "aria-label": "Passt zu" }, [["lunch", "Mittag"], ["dinner", "Abend"], ["both", "Beides"]].map(function (o) {
+        return h("button", { type: "button", "aria-pressed": String(draft.meal === o[0]), onclick: function () { draft.meal = o[0]; renderEditor(); } }, o[1]); })),
+      h("label", { class: "chk" }, h("input", { type: "checkbox", checked: draft.reste === true, onchange: function (e) { draft.reste = e.target.checked; } }), " 🍲 Gut als Reste (zum Mitnehmen)"));
+    var pasteEl = null;
+    if (!draft.id) {
+      var ta = h("textarea", { class: "pastebox", rows: "6", maxlength: "30000", placeholder: "Hier den kopierten Text der Rezeptseite einfügen", "aria-label": "Rezepttext von einer Webseite" });
+      ta.value = draft.pasteText || "";
+      ta.addEventListener("input", function () { draft.pasteText = ta.value; });
+      pasteEl = h("details", { class: "add pastedet" }, h("summary", null, "📋 Rezept von einer Webseite einfügen"),
+        h("div", { class: "setbody" },
+          h("p", { class: "hint" }, "Auf der Rezeptseite den ganzen Text markieren und kopieren (am Computer Strg+A, dann Strg+C; am Handy lange tippen, „Alles auswählen“, „Kopieren“). Hier einfügen und auf „Übernehmen“ tippen. Zutaten, Zubereitung und Dauer werden eingetragen, ihr prüft sie danach."),
+          ta, h("div", { class: "row" }, h("button", { class: "primary", type: "button", onclick: applyPaste }, "Übernehmen"))));
+      if (draft._paste) pasteEl.open = true;
+    }
+    var panel = h("div", { class: "panel" }, h("h2", null, draft.id ? "Gericht bearbeiten" : "Neues Gericht"), pasteEl, nameIn, effIn, timeIn, mealIn);
     if (labelDefs.length) {
       var lc = h("div", { class: "bought xchips" });
       labelDefs.forEach(function (l) {
@@ -2403,6 +2467,89 @@
     panel.append(actions);
     box.append(panel);
   }
+  /* Rezepttext von einer Webseite einlesen (kopierter Text, kein Abruf von Webseiten: die App darf nur mit Supabase sprechen) */
+  var UNIT_RE = "(?:g|kg|mg|ml|l|cl|dl|EL|TL|Stück\\w*|Stk\\.?|Pck\\.?|Pkt\\.?|Päckchen|Prise\\w*|Bund|Bündel|Dose\\w*|Becher|Zehe\\w*|Scheibe\\w*|Glas|Gläser|Tasse\\w*|Handvoll|Msp\\.?|Packung\\w*|Flasche\\w*|Kopf|Köpfe|Zweig\\w*|Blätter|Blatt|cm|Würfel|Stange\\w*|Knolle\\w*)";
+  var NUM_RE = "(?:ca\\.?\\s*)?(?:\\d+[.,]?\\d*|[½¼¾⅓⅔]|\\d+\\s*/\\s*\\d+)(?:\\s*(?:[-–]|bis)\\s*(?:\\d+[.,]?\\d*|[½¼¾]))?";
+  var STAPLES = /^(salz|pfeffer|wasser|öl|olivenöl|rapsöl|sonnenblumenöl|zucker|essig|salz und pfeffer|pfeffer und salz)$/i;
+  function parseRecipeText(raw) {
+    var lines = String(raw || "").replace(/\r/g, "").replace(/ /g, " ").split("\n").map(function (l) { return l.replace(/\t+/g, " ").replace(/\s+/g, " ").trim(); }).filter(function (l) { return l; });
+    var res = { name: "", minutes: 0, ings: [], recipe: "", ingLines: [] };
+    if (!lines.length) return res;
+    var ingIdx = -1, stepIdx = -1, i;
+    for (i = 0; i < lines.length; i++) if (/^zutaten\b/i.test(lines[i]) && lines[i].length < 60) { ingIdx = i; break; }
+    for (i = (ingIdx < 0 ? 0 : ingIdx + 1); i < lines.length; i++) if (/^(zubereitung|zubereitungsschritte|anleitung|so geht|und so geht|so wird|so gelingt|arbeitsschritte)/i.test(lines[i]) && lines[i].length < 60) { stepIdx = i; break; }
+    // Name
+    var bad = /chefkoch|menü|suche|anmelden|registrieren|startseite|werbung|cookie|rezepte$|navigation|newsletter|^rezept$/i;
+    var upto = ingIdx < 0 ? Math.min(lines.length, 12) : ingIdx;
+    for (i = 0; i < upto && i < 15; i++) {
+      var c = lines[i];
+      if (c.length < 3 || c.length > 90 || bad.test(c) || /^[\d\s.,:]+$/.test(c)) continue;
+      res.name = c.replace(/\s*[|–-]\s*(Rezept|Chefkoch|Lecker|EAT SMARTER).*$/i, "").replace(/\s+Rezept$/i, "").trim();
+      break;
+    }
+    // Zutaten
+    var amountOnly = new RegExp("^" + NUM_RE + "\\s*(?:" + UNIT_RE + ")?\\.?$", "i");
+    var lead = new RegExp("^" + NUM_RE + "\\s*(?:" + UNIT_RE + "\\b\\.?(?:/\\w+)?\\s*)?(?:(?:große|großer|großes|kleine|kleiner|kleines|mittelgroße\\w*|m\\.-große|gehäufte\\w*|gestrichene\\w*|frische\\w*|reife\\w*)\\s+)?", "i");
+    var stop = /^(zubereitung|nährwerte|kommentare|bewertung|drucken|teilen|das könnte|ähnliche|autor|rezept von|alle zutaten|zutaten für|portionen?:?)/i;
+    var seen = {}, merged = [];
+    var from = ingIdx < 0 ? 0 : ingIdx + 1, to = stepIdx > ingIdx && stepIdx >= 0 ? stepIdx : lines.length;
+    for (i = from; i < to; i++) {
+      var l = lines[i];
+      if (ingIdx >= 0 && /^zutaten/i.test(l)) continue;
+      if (ingIdx >= 0 && stop.test(l) && !/^zutaten/i.test(l)) { if (/^(zubereitung|nährwerte|kommentare|bewertung)/i.test(l)) break; continue; }
+      if (/^(für|zum|zur|fürs)\b.{0,40}:$/i.test(l) || /:$/.test(l) && l.length < 40) continue;
+      if (/^\d+\s*(portion|person|stück)\w*$/i.test(l)) continue;
+      if (amountOnly.test(l) && i + 1 < to && !amountOnly.test(lines[i + 1])) { l = l + " " + lines[i + 1]; i++; }
+      if (ingIdx < 0 && !new RegExp("^" + NUM_RE, "i").test(l)) continue;
+      if (l.length > 80) { if (ingIdx >= 0) continue; }
+      merged.push(l);
+    }
+    merged.slice(0, 60).forEach(function (l) {
+      var nm = l.replace(lead, "").replace(/\((?:n|en|s|e)\)/g, "").replace(/^(etwas|nach belieben|evtl\.?|ggf\.?|einige|ein paar|n\. ?b\.?|einen? hauch)\s+/i, "");
+      nm = nm.split(",")[0].replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+/g, " ").trim();
+      if (nm.length < 2 || nm.length > 60) return;
+      (/^salz\s+(?:und|&)\s+pfeffer$/i.test(nm) ? ["Salz", "Pfeffer"] : /^pfeffer\s+(?:und|&)\s+salz$/i.test(nm) ? ["Pfeffer", "Salz"] : [nm]).forEach(function (n1) {
+        n1 = n1.charAt(0).toUpperCase() + n1.slice(1);
+        if (seen[n1.toLowerCase()]) return;
+        seen[n1.toLowerCase()] = true;
+        var o = { name: n1 }; if (STAPLES.test(n1)) o.k = "stock";
+        res.ings.push(o);
+      });
+    });
+    res.ingLines = merged;
+    // Zubereitung
+    var steps = [];
+    if (stepIdx >= 0) {
+      for (i = stepIdx + 1; i < lines.length; i++) {
+        if (/^(nährwerte|kommentare|bewertung|drucken|teilen|das könnte|ähnliche|autor|rezept von|tipp)/i.test(lines[i]) && steps.length) break;
+        steps.push(lines[i]);
+      }
+    }
+    var txt = "";
+    if (merged.length) txt += "Zutaten:\n" + merged.join("\n");
+    if (steps.length) txt += (txt ? "\n\n" : "") + "Zubereitung:\n" + steps.join("\n");
+    res.recipe = txt.slice(0, 4000);
+    // Dauer
+    var mins = 0, whole = lines.join("\n");
+    ["gesamtzeit", "zubereitungszeit", "arbeitszeit", "zeit", "dauer"].some(function (key) {
+      var m = new RegExp(key + "[^\\d]{0,30}(?:(\\d+)\\s*(?:std|h|stunden?)\\.?\\s*)?(?:(\\d+)\\s*(?:min|minuten)\\.?)?", "i").exec(whole);
+      if (m && (m[1] || m[2])) { mins = (Number(m[1]) || 0) * 60 + (Number(m[2]) || 0); return mins > 0; }
+      return false;
+    });
+    res.minutes = Math.max(0, Math.min(1440, mins));
+    return res;
+  }
+  function applyPaste() {
+    var r = parseRecipeText(draft.pasteText);
+    if (!r.ings.length && !r.name) { toast("Ich habe nichts Brauchbares gefunden. Kopiere die ganze Seite mit Zutaten und Zubereitung."); return; }
+    if (r.name) draft.name = r.name;
+    if (r.minutes) draft.minutes = r.minutes;
+    if (r.recipe) draft.recipe = r.recipe;
+    if (r.ings.length) draft.ings = r.ings.map(function (g) { var o = { name: g.name, store: resolveStore(guessStore(g.name) || curStore), touched: false }; if (g.k) o.k = g.k; return o; });
+    draft.pasteText = ""; draft._paste = false;
+    renderEditor();
+    toast("Gelesen: " + r.ings.length + (r.ings.length === 1 ? " Zutat" : " Zutaten") + (r.minutes ? ", " + r.minutes + " Min." : "") + ". Bitte kurz prüfen, dann speichern.");
+  }
   function saveRecipe() {
     var name = draft.name.trim();
     if (!name) { toast("Gib dem Gericht einen Namen."); $("recname").focus(); return; }
@@ -2414,9 +2561,10 @@
     if (mins < 0 || mins > 1440) { toast("Die Dauer sollte zwischen 1 und 1440 Minuten liegen."); return; }
     var eff = Math.round(Number(draft.effort)) || 0;
     var rtxt = String(draft.recipe || "").trim().slice(0, 4000);
+    var mealV = draft.meal === "lunch" || draft.meal === "dinner" || draft.meal === "both" ? draft.meal : "", resteV = draft.reste === true;
     var lbl = (draft.labels || []).filter(function (id) { return labelDefs.some(function (l) { return l.id === id; }); });
-    if (draft.id) p = db.doc("recipes/" + draft.id).update({ name: name, ingredients: ings, example: false, effort: eff, minutes: mins, labels: lbl, recipe: rtxt });
-    else p = db.collection("recipes").add({ name: name, ingredients: ings, at: Date.now(), effort: eff, minutes: mins, labels: lbl, recipe: rtxt });
+    if (draft.id) p = db.doc("recipes/" + draft.id).update({ name: name, ingredients: ings, example: false, effort: eff, minutes: mins, labels: lbl, recipe: rtxt, meal: mealV, reste: resteV });
+    else p = db.collection("recipes").add({ name: name, ingredients: ings, at: Date.now(), effort: eff, minutes: mins, labels: lbl, recipe: rtxt, meal: mealV, reste: resteV });
     p.then(function () { setCookMode("list"); renderCook(); toast("„" + name + "“ ist gespeichert."); }).catch(writeFail);
   }
   function deleteRecipe() {
@@ -2431,9 +2579,9 @@
   function dnToStr(n) { var d = new Date(n * 864e5); return d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate()); }
   function saveDay(ds, st) {
     if (!db) { toast("Keine Verbindung zum Speicher. Bitte lade die Seite neu und melde dich an."); return; }
-    var empty = !st.lunch.length && !st.dinner.length && !st.outLunch && !st.outDinner;
+    var empty = !st.lunch.length && !st.dinner.length && !st.outLunch && !st.outDinner && !st.cook && !st.restFrom;
     var p = empty ? db.doc("plan/" + ds).delete()
-      : db.doc("plan/" + ds).set({ date: ds, lunch: st.lunch, dinner: st.dinner, outLunch: st.outLunch, noteLunch: st.noteLunch, outDinner: st.outDinner, noteDinner: st.noteDinner, listedLunch: st.listedLunch === true, listedDinner: st.listedDinner === true, kindLunch: st.outLunch ? st.kindLunch : "out", kindDinner: st.outDinner ? st.kindDinner : "out", at: Date.now() });
+      : db.doc("plan/" + ds).set({ date: ds, lunch: st.lunch, dinner: st.dinner, outLunch: st.outLunch, noteLunch: st.noteLunch, outDinner: st.outDinner, noteDinner: st.noteDinner, listedLunch: st.listedLunch === true, listedDinner: st.listedDinner === true, kindLunch: st.outLunch ? st.kindLunch : "out", kindDinner: st.outDinner ? st.kindDinner : "out", cook: st.cook === true, restFrom: st.restFrom || "", at: Date.now() });
     p.catch(writeFail);
   }
   var SLOT_NAMES = { lunch: "Mittagessen", dinner: "Abendessen", snack: "Snack", prep: "Mealprep" };
@@ -2474,6 +2622,29 @@
         } }, "×")));
     });
     if (!chips.children.length) chips.append(h("span", { class: "noneyet" }, "Noch nichts geplant"));
+    if (slot === "dinner" && st.cook) chips.prepend(h("span", { class: "cookbadge", title: "Kochabend: davon gibt es Reste" }, "🍲 Kochabend"));
+    if (slot === "lunch" && restActive(ds, st)) {
+      var rsrc = restSource(ds), ropen = pickDay === key + "|rest";
+      box.append(h("div", { class: "restrow" }, h("span", { class: "whob wC" }, "C"),
+        h("button", { class: "restbtn" + (rsrc.ds && !rsrc.auto ? " set" : ""), type: "button", "aria-expanded": String(ropen), onclick: function () { pickDay = ropen ? null : key + "|rest"; renderMeal(); } },
+          "↩ Reste" + (rsrc.ds ? ": " + restText(ds) + (rsrc.auto ? " · Vorschlag" : "") : " ▸ Kochabend wählen"))));
+      if (ropen) {
+        var cands = cookCandidates(ds), rl = h("div", { class: "picker" });
+        if (!cands.length) rl.append(h("p", { class: "noneyet" }, "In den letzten 7 Tagen gibt es noch keinen Kochabend. Markiere einen Abend mit „🍲 Kochabend“."));
+        cands.forEach(function (c) {
+          rl.append(h("button", { class: "bchip" + (rsrc.ds === c ? " on" : ""), type: "button", onclick: function () {
+            var cur = slotsOf(plan[ds]); cur.restFrom = c; pickDay = null; saveDay(ds, cur); plan[ds] = Object.assign({}, plan[ds] || {}, { restFrom: c }); renderMeal();
+          } }, WD[(dn(c) + 3) % 7] + " · " + dinnerNames(c)));
+        });
+        rl.append(h("button", { class: "bchip", type: "button", onclick: function () {
+          var cur = slotsOf(plan[ds]); cur.restFrom = isRestDay(ds) ? "none" : ""; pickDay = null; saveDay(ds, cur); plan[ds] = Object.assign({}, plan[ds] || {}, { restFrom: cur.restFrom }); renderMeal();
+        } }, isRestDay(ds) ? "Heute keine Reste" : "Reste entfernen"));
+        box.append(rl);
+      }
+    } else if (slot === "lunch" && isRestDay(ds) && st.restFrom === "none") {
+      box.append(h("div", { class: "restrow off" }, h("button", { class: "restbtn", type: "button", onclick: function () {
+        var cur = slotsOf(plan[ds]); cur.restFrom = ""; saveDay(ds, cur); plan[ds] = Object.assign({}, plan[ds] || {}, { restFrom: "" }); renderMeal(); } }, "↩ Reste-Tag, heute ohne Reste · wieder einschalten")));
+    }
     box.append(h("div", { class: "srow" }, h("span", { class: "slbl", title: SLOT_NAMES[slot] }, slot === "lunch" ? "M:" : "A:"), chips, plus));
 
     if (pickDay === key + "|dish") {
@@ -2491,7 +2662,7 @@
             if (sf.em && !(e >= 1 && e <= sf.em)) return false;
             if (isSide(r) && ls.indexOf("_side") < 0) return false;
             if (!lblOk(r, ls, sf.x)) return false;
-            if (!q) return true;
+            if (!q) return mealOk(r, slot);
             var hay = [r.name].concat((r.ingredients || []).map(function (g) { return g.name; }), labelsOf(r).map(function (l) { return l.name; })).join(" ").toLowerCase();
             return q.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
           }).sort(function (x, y) { return String(x.name).localeCompare(String(y.name), "de"); });
@@ -2579,6 +2750,14 @@
       var o = pickDay === key + "|" + k;
       acts.append(h("button", { class: "linkbtn", type: "button", onclick: function () { pickDay = o ? null : key + "|" + k; renderMeal(); } }, o ? "Schließen" : MARK_NAMES[k]));
     });
+    if (slot === "dinner") acts.append(h("button", { class: "linkbtn", type: "button", onclick: function () {
+      var cur = slotsOf(plan[ds]); cur.cook = !cur.cook; saveDay(ds, cur); plan[ds] = Object.assign({}, plan[ds] || {}, { cook: cur.cook }); renderMeal();
+    } }, st.cook ? "🍲 Kein Kochabend" : "🍲 Kochabend"));
+    if (slot === "lunch" && !isRestDay(ds) && !restActive(ds, st)) acts.append(h("button", { class: "linkbtn", type: "button", onclick: function () {
+      var cc = cookCandidates(ds);
+      if (!cc.length) { toast("Markiere zuerst einen Abend davor mit „🍲 Kochabend“."); return; }
+      var cur = slotsOf(plan[ds]); cur.restFrom = cc[0]; pickDay = key + "|rest"; saveDay(ds, cur); plan[ds] = Object.assign({}, plan[ds] || {}, { restFrom: cc[0] }); renderMeal();
+    } }, "↩ Reste"));
     if (menuOpen) box.append(acts);
     return box;
   }
@@ -2600,12 +2779,13 @@
     if (!db) return;
     db.doc("plan/_filters").set({ map: slotFilters, at: Date.now() }).catch(writeFail);
   }
-  function commitDish(ds, slot, r) {
+  function commitDish(ds, slot, r, cook) {
     var Cap = capOf(slot), cur = slotsOf(plan[ds]);
-    if (cur[slot].some(function (x) { return x.id === r.id; })) return;
+    if (cook && slot === "dinner") cur.cook = true;
+    if (cur[slot].some(function (x) { return x.id === r.id; })) { if (cook) saveDay(ds, cur); return; }
     cur[slot] = cur[slot].concat([{ id: r.id, name: r.name }]); cur["out" + Cap] = false; cur["note" + Cap] = ""; cur["listed" + Cap] = false;
     saveDay(ds, cur);
-    plan[ds] = Object.assign({}, plan[ds] || {}, { date: ds, lunch: cur.lunch, dinner: cur.dinner, outLunch: cur.outLunch, outDinner: cur.outDinner });
+    plan[ds] = Object.assign({}, plan[ds] || {}, { date: ds, lunch: cur.lunch, dinner: cur.dinner, outLunch: cur.outLunch, outDinner: cur.outDinner, cook: cur.cook });
   }
   /* Ganze Woche würfeln: für alle freien Mahlzeiten mit gemerkten Filtern */
   function rollTargets(mon, today) {
@@ -2615,13 +2795,40 @@
       if (n < today) continue;
       var st = slotsOf(plan[ds]);
       SLOTS.forEach(function (sl) {
+        if (sl === "lunch" && restActive(ds, st)) return;
         if (st[sl].length || st["out" + capOf(sl)]) return;
         if (getSF(ds, sl).on) out.push({ ds: ds, slot: sl, key: ds + "|" + sl });
       });
     }
     return out;
   }
+  var weekCook = {};
+  function cookNum() { var v = lsGet("pp-cooknum"); var n = v === null || v === "" ? 2 : Number(v); return isNaN(n) ? 2 : Math.max(0, Math.min(5, n)); }
+  function pickCooks(targets) {
+    Object.keys(weekCook).forEach(function (k) { if (!targets.some(function (t) { return t.key === k; })) delete weekCook[k]; });
+    var dinners = targets.filter(function (t) { return t.slot === "dinner"; });
+    if (!dinners.length) return;
+    var mon = weekStart(dn(dinners[0].ds)), have = Object.keys(weekCook).length;
+    for (var i = 0; i < 7; i++) { var s0 = slotsOf(plan[dnToStr(mon + i)]); if (s0.cook) have++; }
+    var need = cookNum() - have;
+    if (need <= 0) return;
+    var score = function (t) {
+      var n = dn(t.ds), sc = 0;
+      for (var k = 1; k <= 3; k++) { var d2 = dnToStr(n + k), s2 = slotsOf(plan[d2]); if (isRestDay(d2) && s2.restFrom !== "none" && !s2.lunch.length) sc += 4 - k; }
+      return sc;
+    };
+    var cand = dinners.filter(function (t) { return !weekCook[t.key] && !slotsOf(plan[t.ds]).cook; }).sort(function (a, b) { return score(b) - score(a) || dn(a.ds) - dn(b.ds); });
+    var chosen = [];
+    cand.forEach(function (t) {
+      if (chosen.length >= need) return;
+      if (chosen.some(function (c) { return Math.abs(dn(c.ds) - dn(t.ds)) < 1 + 0; }) ) return;
+      chosen.push(t);
+    });
+    chosen.forEach(function (t) { weekCook[t.key] = true; });
+  }
   function rollWeek(targets, keep) {
+    if (!Object.keys(keep).length) weekCook = {};
+    pickCooks(targets);
     var used = {};
     var mon = weekStart(dn(targets[0] ? targets[0].ds : todayStr()));
     for (var i = 0; i < 7; i++) allDishes(plan[dnToStr(mon + i)]).forEach(function (x) { used[x.id] = true; });
@@ -2629,7 +2836,7 @@
     targets.forEach(function (t) {
       if (keep[t.key]) return;
       var f = getSF(t.ds, t.slot), prev = weekRoll[t.key] && weekRoll[t.key].id;
-      var all = dicePool({ tm: f.tm, e: f.em, l: f.l, x: f.x }, {}).all;
+      var all = dicePool({ tm: f.tm, e: f.em, l: f.l, x: f.x, meal: t.slot, reste: t.slot === "dinner" && (weekCook[t.key] || slotsOf(plan[t.ds]).cook === true) }, {}).all;
       var pool = all.filter(function (r) { return !used[r.id] && r.id !== prev; });
       if (!pool.length) pool = all.filter(function (r) { return !used[r.id]; });
       if (!pool.length) pool = all.filter(function (r) { return r.id !== prev; });
@@ -2659,6 +2866,27 @@
     }
     return box;
   }
+  function restConfigEl(mon) {
+    var box = h("div", { class: "restconf" }, h("b", null, "Kochabende und Reste"));
+    var num = h("select", { "aria-label": "Kochabende pro Woche", onchange: function (e) { lsSet("pp-cooknum", e.target.value); } });
+    [0, 1, 2, 3, 4, 5].forEach(function (n) { num.append(h("option", { value: String(n), selected: n === cookNum() }, n === 1 ? "1 Kochabend" : n + " Kochabende")); });
+    box.append(h("label", { class: "rcrow" }, h("span", null, "Beim Würfeln pro Woche"), num));
+    var rule = restRule();
+    box.append(h("p", { class: "hint" }, "An welchen Mittagen isst C Reste? Diese Woche ist KW " + isoWeek(mon) + (isoWeek(mon) % 2 === 0 ? " (gerade)." : " (ungerade).")));
+    var grid = h("div", { class: "rcgrid" });
+    [0, 1, 2, 3, 4, 5, 6].forEach(function (wd) {
+      var sel = h("select", { "aria-label": "Reste am " + WD[wd] + "-Mittag", onchange: function (e) {
+        var nr = Object.assign({}, restRule()); if (e.target.value) nr[wd] = e.target.value; else delete nr[wd];
+        rulesDoc = { rest: nr };
+        if (db) db.doc("plan/_rules").set({ rest: nr, at: Date.now() }).catch(writeFail);
+        renderMeal();
+      } });
+      [["", "keine"], ["all", "jede Woche"], ["even", "gerade Wochen"], ["odd", "ungerade Wochen"]].forEach(function (o) { sel.append(h("option", { value: o[0], selected: (rule[wd] || "") === o[0] }, o[1])); });
+      grid.append(h("label", { class: "rcrow" }, h("span", null, WD[wd]), sel));
+    });
+    box.append(grid);
+    return box;
+  }
   function planConfigEl(mon, today) {
     var wrap = h("div", { class: "planconf" });
     var setDays = function (wds) {
@@ -2669,6 +2897,7 @@
       }
       renderMeal();
     };
+    wrap.append(restConfigEl(mon));
     wrap.append(h("div", { class: "bought" },
       h("button", { class: "bchip", type: "button", onclick: function () { setDays([0, 1, 2, 3, 4, 5, 6]); } }, "Alle 7 Tage"),
       h("button", { class: "bchip", type: "button", onclick: function () { setDays([0, 1, 2, 3, 4]); } }, "Mo–Fr"),
@@ -2703,7 +2932,7 @@
   function weekRollEl(mon, today) {
     if (mon + 6 < today) { $("mealtools").replaceChildren(); return null; }
     var targets = rollTargets(mon, today);
-    if (weekRollFor !== mon) { weekRoll = {}; weekRollFor = mon; }
+    if (weekRollFor !== mon) { weekRoll = {}; weekCook = {}; weekRollFor = mon; }
     Object.keys(weekRoll).forEach(function (k) { if (!targets.some(function (t) { return t.key === k; })) delete weekRoll[k]; });
     var props = targets.filter(function (t) { return weekRoll[t.key]; });
     var tools = $("mealtools"); tools.replaceChildren();
@@ -2719,24 +2948,25 @@
     props.forEach(function (t) {
       var r = (recipes || []).filter(function (x) { return x.id === weekRoll[t.key].id; })[0];
       rows.append(h("div", { class: "wrrow" },
-        h("span", { class: "wrwhen" }, WD[(dn(t.ds) + 3) % 7] + " " + (t.slot === "lunch" ? "Mittag" : "Abend")),
+        h("span", { class: "wrwhen" }, WD[(dn(t.ds) + 3) % 7] + " " + (t.slot === "lunch" ? "Mittag" : weekCook[t.key] ? "🍲 Abend" : "Abend")),
         h("span", { class: "wrname" }, r ? r.name : "Nichts passt", r ? labelsEl(r) : null),
-        r ? h("button", { class: "linkbtn wrok", type: "button", "aria-label": "Übernehmen: " + r.name, onclick: function () { commitDish(t.ds, t.slot, r); delete weekRoll[t.key]; renderMeal(); } }, "✓") : null,
+        r ? h("button", { class: "linkbtn wrok", type: "button", "aria-label": "Übernehmen: " + r.name, onclick: function () { commitDish(t.ds, t.slot, r, weekCook[t.key]); delete weekRoll[t.key]; delete weekCook[t.key]; renderMeal(); } }, "✓") : null,
         h("button", { class: "linkbtn", type: "button", "aria-label": "Neu würfeln", onclick: function () { var keep = {}; targets.forEach(function (x) { if (x.key !== t.key) keep[x.key] = true; }); rollWeek(targets, keep); renderMeal(); } }, "🎲")));
     });
     wrap.append(rows, h("div", { class: "row" },
       h("button", { class: "primary", type: "button", onclick: function () {
-        props.forEach(function (t) { var r = (recipes || []).filter(function (x) { return x.id === weekRoll[t.key].id; })[0]; if (r) commitDish(t.ds, t.slot, r); });
-        weekRoll = {}; renderMeal();
+        props.forEach(function (t) { var r = (recipes || []).filter(function (x) { return x.id === weekRoll[t.key].id; })[0]; if (r) commitDish(t.ds, t.slot, r, weekCook[t.key]); });
+        weekRoll = {}; weekCook = {}; renderMeal();
       } }, "Alle übernehmen"),
       h("button", { class: "linkbtn", type: "button", onclick: function () { rollWeek(targets, {}); renderMeal(); } }, "🎲 Alle neu"),
-      h("button", { class: "linkbtn", type: "button", onclick: function () { weekRoll = {}; renderMeal(); } }, "Verwerfen")));
+      h("button", { class: "linkbtn", type: "button", onclick: function () { weekRoll = {}; weekCook = {}; renderMeal(); } }, "Verwerfen")));
     return wrap;
   }
   function diceInit(key, slot, ds) {
     var d = diceState[key] = diceState[key] || { cur: null, seen: [] };
     var f = getSF(ds, slot);
     d.tm = f.tm; d.e = f.em; d.l = f.l; d.x = f.x;
+    d.meal = slot; d.reste = slot === "dinner" && slotsOf(plan[ds]).cook === true;
     return d;
   }
   /* Label-Filter mit drei Zuständen: aus -> muss (grün) -> ausgeschlossen (rot) */
@@ -2767,6 +2997,8 @@
       if (d.e && !(Number(r.effort) >= 1 && Number(r.effort) <= d.e)) return false;
       var dl = d.l.filter(function (id) { return labelDefs.some(function (l) { return l.id === id; }); });
       if (isSide(r) && dl.indexOf("_side") < 0) return false;
+      if (d.meal && !mealOk(r, d.meal)) return false;
+      if (d.reste && r.reste !== true) return false;
       return lblOk(r, dl, d.x || []);
     });
     var fresh = all.filter(function (r) { return !plannedWeek[r.id]; });
@@ -2811,7 +3043,7 @@
     var box = h("div", { class: "dice" },
       tSel, eSel, lSel);
     if (!info.all.length) {
-      box.append(h("p", { class: "noneyet" }, (d.tm || d.e || d.l.length || d.x.length) ? "Kein Gericht passt zu diesen Wünschen. Ergänze im Kochbuch Aufwand, Dauer oder Labels oder lockere die Auswahl." : "Lege zuerst im Kochbuch ein Gericht an."));
+      box.append(h("p", { class: "noneyet" }, d.reste ? "Kein Gericht ist als „gut als Reste“ eingestuft. Stufe Gerichte im Kochbuch unter „Gerichte einstufen“ ein." : (d.tm || d.e || d.l.length || d.x.length) ? "Kein Gericht passt zu diesen Wünschen. Ergänze im Kochbuch Aufwand, Dauer oder Labels oder lockere die Auswahl." : "Lege zuerst im Kochbuch ein Gericht an."));
     } else {
       if (cur) {
         var taken = slotsOf(plan[ds])[slot].some(function (x) { return x.id === cur.id; });
@@ -2842,6 +3074,8 @@
       var st = slotsOf(plan[ds]);
       var part = function (sl, tag) {
         var c = capOf(sl), row = h("span", null, tag + " ");
+        if (sl === "dinner" && st.cook) row.append("🍲 ");
+        if (sl === "lunch" && restActive(ds, st)) { row.append("↩ Reste" + (restText(ds) ? " " + restText(ds) : "")); if (!st[sl].length && !st.outLunch) return row; row.append(" · "); }
         if (!st[sl].length) { row.append(st["out" + c] ? "Auswärts" : "–"); return row; }
         st[sl].forEach(function (d, i) {
           var rec = (recipes || []).filter(function (r) { return r.id === d.id; })[0];
@@ -3531,39 +3765,10 @@
     if (t.slot === "abend") pool = pool.concat(SAY_EVENING, SAY_EVENING);
     return seedPick(pool, "s" + todayStr() + t.slot + (me || ""));
   }
-  /* Schnell hinzufügen */
-  function closeQuick() { var o = document.getElementById("qaov"); if (o) o.remove(); }
-  function openQuick() {
-    closeQuick();
-    var ov = h("div", { class: "qaov", id: "qaov", onclick: function (e) { if (e.target === ov) closeQuick(); } });
-    var sheet = h("div", { class: "qasheet", role: "dialog", "aria-label": "Schnell hinzufügen" }, h("h2", null, "Schnell hinzufügen"));
-    var btn = function (ico, txt, fn) { return h("button", { class: "qabtn", type: "button", onclick: function () { closeQuick(); fn(); } }, h("span", { "aria-hidden": "true" }, ico), txt); };
-    var grid = h("div", { class: "qagrid" },
-      btn("🧹", "Aufgabe", function () { goSection("putz", function () { var b = $("addbox"); if (b) { b.open = true; var n = $("newname"); if (n) n.focus(); } }); }),
-      btn("📅", "Termin", function () { goSection("cal", function () { openEv(null, todayStr()); }); }),
-      btn("💶", "Ausgabe", function () {
-        if (!(budgets || []).length) { goSection("spend"); toast("Lege zuerst ein Budget an."); return; }
-        goSection("spend", function () { spendOpen = true; renderSpend(); var a = $("samount"); if (a) a.focus(); });
-      }));
-    sheet.append(grid);
-    var sts = sortedStores();
-    if (sts.length) {
-      var inp = h("input", { type: "text", placeholder: "Einkauf: z. B. Milch, Brot", "aria-label": "Artikel für den Einkauf", maxlength: "200" });
-      var sel = h("select", { "aria-label": "Laden" });
-      sts.forEach(function (x) { sel.append(h("option", { value: x.id, selected: x.id === curStore }, x.name)); });
-      var add = function () { var v = inp.value.trim(); if (!v) return; curStore = sel.value; lsSet("pp-store", curStore); addItems(v); closeQuick(); toast("Auf die Einkaufsliste gesetzt."); };
-      inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); add(); } });
-      sheet.append(h("div", { class: "qashop" }, h("span", { class: "slabel" }, "🛒 Einkauf"), inp, sel, h("button", { class: "primary", type: "button", onclick: add }, "Hinzufügen")));
-    } else sheet.append(h("div", { class: "qagrid" }, btn("🛒", "Einkauf", function () { goSection("shop"); })));
-    sheet.append(h("button", { class: "linkbtn", type: "button", onclick: closeQuick }, "Schließen"));
-    ov.append(sheet); document.body.append(ov);
-  }
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeQuick(); });
   function renderHome() {
     var box = $("homemain");
     box.replaceChildren();
     $("homehead").textContent = greetText();
-    if (!$("homefab")) { var fab = h("button", { class: "fab", id: "homefab", type: "button", "aria-label": "Schnell hinzufügen", onclick: openQuick }, "+"); $("homeview").append(fab); }
     $("homesaying").textContent = dbMissing ? "" : sayingText();
     if (dbMissing) { box.append(h("div", { class: "banner" }, h("p", null, connText()))); return; }
     var today = dn(todayStr()), ts = todayStr();
@@ -4289,6 +4494,7 @@
   $("cooksearch").addEventListener("input", function (e) { cookQ = e.target.value; renderCook(); });
   $("cooksearchclear").addEventListener("click", function () { cookQ = ""; $("cooksearch").value = ""; renderCook(); $("cooksearch").focus(); });
   $("newrecipe").addEventListener("click", function () { openEditor(null); });
+  $("pasterecipe").addEventListener("click", function () { openEditor(null); draft._paste = true; renderEditor(); });
   $("pickclear").addEventListener("click", function () { picked = {}; renderCook(); });
   $("pickgo").addEventListener("click", function () {
     if (!Object.keys(picked).length) return;
@@ -4938,7 +5144,13 @@
     advWire(); advSync(); advRefresh();
     listen("log", function (a) { logs = a; renderSummary(); renderStats(); });
     listen("stores", function (a) { stores = a; renderShop(); });
-    listen("shop", function (a) { items = a; renderShop(); });
+    var legacyGone = {};
+    listen("shop", function (a) {
+      items = a;
+      /* Alte, schon als „gekauft“ markierte Artikel (aus früheren Versionen) einmalig wegräumen */
+      items.filter(function (i) { return i.done && !legacyGone[i.id]; }).forEach(function (i) { legacyGone[i.id] = 1; if (db) db.doc("shop/" + i.id).delete().catch(function () {}); });
+      renderShop();
+    });
     listen("recipes", function (a) { recipes = a; renderCook(); renderMeal(); renderShop(); });
     listen("plan", function (a) {
       var m = {};
@@ -4947,6 +5159,8 @@
       catalogSaved = cd && Array.isArray(cd.list) ? cd.list.filter(function (c) { return c && typeof c.n === "string"; }) : [];
       var fd = m._filters; delete m._filters;
       slotFilters = fd && fd.map && typeof fd.map === "object" ? fd.map : {};
+      var rd = m._rules; delete m._rules;
+      rulesDoc = rd && rd.rest && typeof rd.rest === "object" ? { rest: rd.rest } : null;
       var ld = m._labels; delete m._labels;
       labelDefs = ld && Array.isArray(ld.list) ? ld.list.filter(function (l) { return l && typeof l.id === "string" && l.id !== "_side" && typeof l.emoji === "string" && typeof l.name === "string"; }).concat([SIDE_DEF]) : [SIDE_DEF];
       plan = m; planLoaded = true;

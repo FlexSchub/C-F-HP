@@ -1214,13 +1214,23 @@ li.task.swipeback { transition: transform .2s ease-out, background .2s; }
 .cfp { position: absolute; top: -14px; width: 9px; height: 14px; border-radius: 2px; animation: cffall 2.4s ease-in forwards; }
 @keyframes cffall { 0% { transform: translate(0,0) rotate(0); opacity: 1; } 100% { transform: translate(var(--sx), 105vh) rotate(var(--rt)); opacity: .9; } }
 /* Schnell hinzufügen */
-.fab { position: fixed; right: 18px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 2rem; line-height: 1; box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 40; cursor: pointer; }
-.qaov { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 310; display: flex; align-items: flex-end; justify-content: center; }
-.qasheet { background: var(--surface); width: min(520px, 100%); border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 14px; animation: glide .25s ease-out; }
-.qasheet h2 { margin: 0; font-family: var(--font-display); font-size: 1.2rem; }
-.qagrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.qabtn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 6px; border: 1px solid var(--line-strong); border-radius: 14px; background: transparent; color: inherit; font: inherit; min-height: 64px; cursor: pointer; }
-.qabtn span { font-size: 1.6rem; }
-.qashop { display: grid; gap: 8px; }
-@media (prefers-reduced-motion: reduce) { li.glidein, .evrow.glidein, .qasheet, .ovfg, li.task.swipeback { animation: none; transition: none; } .cfp { display: none; } }
-#homeview { padding-bottom: 76px; }
+@media (prefers-reduced-motion: reduce) { li.glidein, .evrow.glidein, li.task.swipeback { animation: none; transition: none; } .cfp { display: none; } }
+/* Essensplan: Kochabende, Reste, Einstufen */
+.cookbadge { display: inline-block; font-size: .8rem; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); margin-right: 6px; }
+.restrow { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.restrow.off { opacity: .7; }
+.restbtn { flex: 1; text-align: left; min-height: 40px; padding: 6px 10px; border: 1px dashed var(--line-strong); border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.restbtn.set { border-style: solid; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.bchip.on { outline: 2px solid var(--accent); }
+.restconf { display: grid; gap: 8px; margin-bottom: 12px; }
+.rcrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rcgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; }
+.raterow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.raterow .rname { min-width: 0; overflow-wrap: anywhere; }
+.rbtns { display: flex; gap: 4px; flex: none; }
+.rb { min-width: 40px; min-height: 40px; border: 1px solid var(--line-strong); border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.rb[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.chk { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+
+.pastebox { width: 100%; min-height: 120px; box-sizing: border-box; }
+.pastedet { margin-bottom: 12px; }
