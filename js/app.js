@@ -1151,20 +1151,35 @@
       mabOpen = false;
     }
     function onKey(e) { if (e.key === "Escape") close(); }
-    var ok = h("button", { class: "yes", type: "button", onclick: close }, "Schön, danke!");
-    ov.append(h("div", { class: "mabbox" }, h("h2", null, "📊 Monatsabschluss " + ymName(ym)), monthCard(ym), ok));
+    var ok = h("button", { class: "yes", type: "button", onclick: close }, "Schließen");
+    var go = h("button", { class: "no", type: "button", onclick: function () {
+      close();
+      mabYm = ym; mabDet = true; view = "stats";
+      goSection("putz"); syncControls(); renderStats();
+      var d = document.getElementById("mabdet"); if (d) setTimeout(function () { d.scrollIntoView({ block: "start", behavior: "smooth" }); }, 100);
+    } }, "Zur Statistik");
+    ov.append(h("div", { class: "mabbox" },
+      h("div", { class: "mseal", "aria-hidden": "true" }, "✉️"),
+      h("div", { class: "mto" }, "Für F & C"),
+      h("h2", null, "Monatsabschluss " + ymName(ym)), monthCard(ym),
+      h("div", { class: "mbtns" }, go, ok)));
     document.addEventListener("keydown", onKey);
     document.body.append(ov);
-    ok.focus();
+    go.focus();
   }
+  var mabDet = false;
   function monthPanel() {
     var cur = ymOf(todayStr());
     if (!mabYm) mabYm = ymAdd(cur, -1);
-    var title = h("h2", null, "Monatsabschluss " + ymName(mabYm));
-    var prev = h("button", { class: "ghost mabnav", type: "button", "aria-label": "Vormonat", onclick: function () { mabYm = ymAdd(mabYm, -1); renderStats(); } }, "‹");
-    var next = h("button", { class: "ghost mabnav", type: "button", "aria-label": "Nächster Monat", onclick: function () { mabYm = ymAdd(mabYm, 1); renderStats(); } }, "›");
+    var det = h("details", { class: "panel mab", id: "mabdet" }, h("summary", null, "📊 Monatsabschluss"));
+    det.open = mabDet;
+    det.addEventListener("toggle", function () { mabDet = det.open; });
+    var title = h("h2", null, ymName(mabYm));
+    var prev = h("button", { class: "ghost mabnav", type: "button", "aria-label": "Vormonat", onclick: function () { mabYm = ymAdd(mabYm, -1); mabDet = true; renderStats(); } }, "‹");
+    var next = h("button", { class: "ghost mabnav", type: "button", "aria-label": "Nächster Monat", onclick: function () { mabYm = ymAdd(mabYm, 1); mabDet = true; renderStats(); } }, "›");
     next.disabled = mabYm >= cur;
-    return h("div", { class: "panel mab" }, h("div", { class: "mabhead" }, prev, title, next), monthCard(mabYm));
+    det.append(h("div", { class: "mabhead" }, prev, title, next), monthCard(mabYm));
+    return det;
   }
   function renderStats() {
     var box = $("stats");
@@ -1172,11 +1187,11 @@
     var today = dn(todayStr());
     var span = period === "all" ? null : Number(period);
     var items = logs.filter(function (l) { return l.date && (span === null || dn(l.date) >= today - (span - 1)); });
-    box.append(monthPanel());
     if (!items.length) {
       box.append(h("div", { class: "empty" },
         h("b", null, "Noch keine Erledigungen in diesem Zeitraum"),
         h("span", null, "Sobald ihr Aufgaben abhakt, seht ihr hier, wer wie viel übernimmt. Die Zählung beginnt mit dem ersten Abhaken.")));
+      box.append(monthPanel());
       return;
     }
     var f = 0, c = 0, rooms = {}, fp = 0, cp = 0, gv = { F: 0, C: 0 }, gt = { F: 0, C: 0 };
@@ -1272,6 +1287,7 @@
       ul.append(h("li", null, h("span", { class: "chip " + who }, who), h("span", { class: "rt" }, (l.task || "Aufgabe") + (pointsOf(l) > 1 ? " · " + pointsOf(l) + " P." : "") + (giftOf(l) ? " · 🎁 +" + giftOf(l) + " von " + l.gift.from : "") + (l.together ? " · zusammen" : "")), h("span", { class: "rd" }, fmt(l.date)), del));
     });
     box.append(h("div", { class: "panel" }, h("h2", null, "Zuletzt erledigt"), ul));
+    box.append(monthPanel());
     box.append(h("p", { class: "foot" }, "Gezählt wird ab dem ersten Abhaken in dieser Version."));
   }
 
@@ -1534,6 +1550,7 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 117, t: ["Bus-Rennen: Wenn ein Bus mit Platten einen Bus sieht, wird er jetzt vor euren Augen repariert (Schraubenschlüssel und Funken). Ist der Platten weg, glänzt der Bus kurz.", "Monatsabschluss: kommt am 1. des Monats als Brief auf die Startseite, mit Knopf zur Statistik. In der Putzplan-Statistik steckt er jetzt in einem aufklappbaren Feld. Hast du den Brief einmal gesehen, kommt er nicht mehr auf die Startseite."] },
     { v: 116, t: ["Neu: Monatsabschluss im Putzplan. Am Anfang jedes Monats kommt eine Übersicht über den Vormonat: Punkte und Aufgaben im Vergleich, wer mehr getauscht hat, was am häufigsten erledigt wurde, was am längsten liegen blieb und was ihr oft zusammen macht. Ihr findet ihn auch in der Statistik (mit Pfeilen für andere Monate)."] },
     { v: 115, t: ["Adventskalender: Ein neu hochgeladenes oder ersetztes Foto wird jetzt wirklich angezeigt (vorher blieb das erste hängen).", "Hochkant- und Querformat-Fotos werden komplett und mittig gezeigt, der Rahmen passt sich dem Foto an.", "Neu: Für jedes Foto lässt sich der Rahmen aussuchen (Holz, Gold, Silber, Weiß, Tanne, Zuckerstange)."] },
     { v: 114, t: ["Kochbuch: „Rezept von einer Webseite einfügen“ steht jetzt unten im Fenster „+ Gericht“. Der extra Knopf ist weg."] },
@@ -4919,6 +4936,29 @@
       }, k * 100);
     })(i);
   }
+  /* Reparatur: Schraubenschlüssel wackelt am Rad, Funken springen; wenn fertig, glänzt der Bus */
+  function busRepair(l, done) {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var rb = l.road.getBoundingClientRect(), bb = l.bus.getBoundingClientRect();
+    var cx = bb.left - rb.left + bb.width * 0.3, cy = bb.top - rb.top + bb.height * 0.75;
+    var wr = h("span", { class: "bzwrench", "aria-hidden": "true" }, "🔧");
+    wr.style.left = cx + "px"; wr.style.top = cy + "px";
+    l.road.append(wr); setTimeout(function () { wr.remove(); }, 1100);
+    for (var i = 0; i < 5; i++) {
+      var sp = h("span", { class: "bzrspark", "aria-hidden": "true" });
+      sp.style.left = (cx + 4) + "px"; sp.style.top = (cy + 4) + "px";
+      sp.style.setProperty("--dx", ((i - 2) * 7 + Math.random() * 4).toFixed(0) + "px");
+      sp.style.setProperty("--dy", (-10 - Math.random() * 10).toFixed(0) + "px");
+      sp.style.animationDelay = (i * 120) + "ms";
+      l.road.append(sp); (function (n) { setTimeout(function () { n.remove(); }, 1000); })(sp);
+    }
+    if (done) {
+      var st = h("span", { class: "bzshine", "aria-hidden": "true" }, "✨");
+      st.style.left = (bb.left - rb.left + bb.width / 2) + "px"; st.style.top = (bb.top - rb.top) + "px";
+      l.road.append(st); setTimeout(function () { st.remove(); }, 1200);
+      l.bus.classList.add("fixed"); setTimeout(function () { l.bus.classList.remove("fixed"); }, 700);
+    }
+  }
   /* Explosion: Funken fliegen vom Bus weg */
   function busBoom(l) {
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -4990,6 +5030,8 @@
       l.bus.classList.toggle("wreck", p.out);
       l.box.classList.toggle("isout", p.out);
       l.box.querySelectorAll(".bzbtns button").forEach(function (b) { b.disabled = p.out; });
+      if (l.prevDebt !== undefined && l.prevDebt > 0 && p.debt < l.prevDebt && !p.out) busRepair(l, p.debt === 0);
+      l.prevDebt = p.debt;
       l.bus.classList.toggle("isflat", p.debt > 0 && !p.out);
       l.flat.classList.toggle("show", p.debt > 0 || p.out);
       l.flat.replaceChildren();
