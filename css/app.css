@@ -1234,3 +1234,24 @@ li.task.swipeback { transition: transform .2s ease-out, background .2s; }
 
 .pastebox { width: 100%; min-height: 120px; box-sizing: border-box; }
 .pastedet { margin-bottom: 12px; }
+
+/* Adventskalender: Rahmen zur Auswahl */
+.advphoto img { object-fit: cover; }
+.advframe.f-gold { background: #fbf5e4; border: 10px solid #d4a62a; border-image: linear-gradient(135deg, #f7e08a, #c9962b 45%, #f7e08a) 1; border-radius: 0; box-shadow: 0 14px 34px rgba(0,0,0,.45), inset 0 0 0 2px #e9c867; }
+.advframe.f-silber { background: #f4f6f8; border: 10px solid #aab2bb; border-image: linear-gradient(135deg, #fafbfc, #9aa3ad 45%, #fafbfc) 1; border-radius: 0; box-shadow: 0 14px 34px rgba(0,0,0,.45), inset 0 0 0 2px #cfd5db; }
+.advframe.f-silber .advdate { color: #3a4450; }
+.advframe.f-weiss { background: #fff; border: 10px solid #fff; border-radius: 3px; box-shadow: 0 14px 34px rgba(0,0,0,.5); padding: 8px 8px 14px; }
+.advframe.f-weiss .advdate { color: #333; }
+.advframe.f-tanne { background: #f1f6ee; border: 10px solid #1f5a43; box-shadow: 0 14px 34px rgba(0,0,0,.45), inset 0 0 0 3px #c8362d; }
+.advframe.f-tanne .advdate { color: #1f5a43; }
+.advframe.f-zucker { background: linear-gradient(#f8f1dd, #f8f1dd) padding-box, repeating-linear-gradient(45deg, #c8362d 0 10px, #ffffff 10px 20px) border-box; border: 10px solid transparent; box-shadow: 0 14px 34px rgba(0,0,0,.45); }
+.advframe.f-zucker .advdate { color: #8c1f1a; }
+.advframes { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.advfr.sel { outline: 2px solid var(--accent); }
+.advfr { border-left-width: 6px !important; }
+.advfr.f-holz { border-left-color: #8a5a2b; }
+.advfr.f-gold { border-left-color: #d4a62a; }
+.advfr.f-silber { border-left-color: #aab2bb; }
+.advfr.f-weiss { border-left-color: #ffffff; }
+.advfr.f-tanne { border-left-color: #1f5a43; }
+.advfr.f-zucker { border-left-color: #c8362d; }

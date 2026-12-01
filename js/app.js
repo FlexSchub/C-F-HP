@@ -513,13 +513,17 @@
 
   /* Adventskalender */
   var advHave = {}, advEditHave = {}, advListed = false, advOpen = false, advCache = {}, advSel = 0, advBusy = false, advEditYear = 0, advWipe = false;
+  /* Dateien pro Jahr und Tür: Jedes Foto bekommt einen eigenen Dateinamen (Tag-Zeit.jpg). So zeigt der Speicher nie ein altes, zwischengespeichertes Bild. */
+  var advFiles = {}, advFrames = {};
+  var ADV_FRAMES = [["holz", "Holz"], ["gold", "Gold"], ["silber", "Silber"], ["weiss", "Weiß"], ["tanne", "Tanne"], ["zucker", "Zuckerstange"]];
+  function advNames(y, d) { return ((advFiles[String(y)] || {})[d]) || []; }
+  function advFrameOf(y, d) { var f = advFrames[y + "/" + d]; return ADV_FRAMES.some(function (x) { return x[0] === f; }) ? f : "holz"; }
   function advYear() { return Number(todayStr().slice(0, 4)); }
   function advToday() { var t = todayStr(); return { y: Number(t.slice(0, 4)), m: Number(t.slice(5, 7)), d: Number(t.slice(8, 10)) }; }
   function advActive() { return advToday().m === 12 && lsGet("pp-adv-off") !== "1"; }
   function advEY() { return advEditYear || advYear(); }
   function advHaveE() { return advEY() === advYear() ? advHave : advEditHave; }
   function advDayNow() { return Math.min(24, advToday().d); }
-  function advPath(day, y) { return (y || advYear()) + "/" + day + ".jpg"; }
   function advSeenGet() { try { var a = JSON.parse(lsGet("pp-adv-" + advYear()) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function advSeenAdd(day) { var a = advSeenGet(); if (a.indexOf(day) < 0) { a.push(day); lsSet("pp-adv-" + advYear(), JSON.stringify(a)); } }
   /* Kerzen: 4 Adventssonntage (der 4. ist der letzte Sonntag bis einschließlich 24.12.) */
@@ -567,16 +571,26 @@
     return g;
   }
   function advImg(day) {
-    var y = arguments[1] || advYear(), ck = y + "/" + day;
+    var y = arguments[1] || advYear(), nm = advNames(y, day)[0];
+    if (!nm) return Promise.reject(new Error("kein Bild"));
+    var ck = y + "/" + nm;
     if (advCache[ck]) return Promise.resolve(advCache[ck]);
-    return db.imgGet(advPath(day, y)).then(function (blob) {
+    return db.imgGet(y + "/" + nm).then(function (blob) {
       return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { advCache[ck] = fr.result; res(fr.result); }; fr.onerror = rej; fr.readAsDataURL(blob); });
     });
   }
   function advList(y) {
     return db.imgList(String(y)).then(function (list) {
-      var have = {};
-      list.forEach(function (f) { var m = /^(\d{1,2})\.jpg$/.exec(f.name || ""); if (m && +m[1] >= 1 && +m[1] <= 24) have[+m[1]] = true; });
+      var by = {}, have = {}, fl = {};
+      list.forEach(function (f) {
+        var m = /^(\d{1,2})(?:-([0-9a-z]+))?\.jpg$/.exec(f.name || "");
+        if (m && +m[1] >= 1 && +m[1] <= 24) (by[+m[1]] = by[+m[1]] || []).push({ name: f.name, ts: m[2] ? parseInt(m[2], 36) : 0 });
+      });
+      Object.keys(by).forEach(function (d) {
+        by[d].sort(function (a, b) { return b.ts - a.ts; });
+        fl[+d] = by[d].map(function (x) { return x.name; }); have[+d] = fl[+d][0];
+      });
+      advFiles[String(y)] = fl;
       return have;
     });
   }
@@ -631,13 +645,21 @@
       var hang = h("div", { class: "advhang" },
         h("span", { class: "advstr l" }), h("span", { class: "advstr r" }));
       var photo = h("div", { class: "advphoto" }, h("span", { class: "advwait" }, "…"));
-      hang.append(h("div", { class: "advframe" }, photo, h("div", { class: "advdate" }, day + ". Dezember")));
+      var frameEl = h("div", { class: "advframe f-" + advFrameOf(vy, day) }, photo, h("div", { class: "advdate" }, day + ". Dezember"));
+      hang.append(frameEl);
       var more = h("button", { class: "advmore", type: "button", onclick: function () { advShow("all"); } }, "Alle Türen ansehen");
       stage.append(wrap, hang); ov.dataset.more = "1"; ov.moreBtn = more;
       if (vy === advYear()) advSeenAdd(day);
       if (!HVs[day]) photo.firstChild.textContent = "Für diese Tür gibt es noch kein Bild. 🎄";
       else advImg(day, vy).then(function (url) {
         var im = h("img", { src: url, alt: "Bild für den " + day + ". Dezember" });
+        /* Rahmen passt sich dem Foto an: ganzes Bild, mittig, hoch oder quer */
+        var fit = function () {
+          var w = im.naturalWidth || 4, hh = im.naturalHeight || 3, k = Math.min(218 / w, 240 / hh), pw = Math.max(80, Math.round(w * k)), ph = Math.max(80, Math.round(hh * k));
+          photo.style.width = pw + "px"; photo.style.height = ph + "px"; photo.style.padding = "0";
+          frameEl.style.width = (pw + 34) + "px"; frameEl.style.left = Math.round((340 - (pw + 34)) / 2) + "px";
+        };
+        if (im.complete && im.naturalWidth) fit(); else im.addEventListener("load", fit);
         photo.textContent = ""; photo.append(im);
       }).catch(function () { photo.firstChild.textContent = "Das Bild konnte nicht geladen werden."; });
     } else {
@@ -688,8 +710,12 @@
   }
   function advStat(t) { $("advstat").textContent = t || ""; }
   function advUp(day, file) {
-    var y = advEY();
-    return advResize(file).then(function (blob) { return db.imgPut(advPath(day, y), blob); }).then(function () { advHaveE()[day] = true; delete advCache[y + "/" + day]; });
+    var y = advEY(), nm = day + "-" + Date.now().toString(36) + ".jpg", old = advNames(y, day).slice();
+    return advResize(file).then(function (blob) { return db.imgPut(y + "/" + nm, blob); }).then(function () {
+      var fl = advFiles[String(y)] = advFiles[String(y)] || {};
+      fl[day] = [nm].concat(old); advHaveE()[day] = nm;
+      if (old.length) db.imgDel(old.map(function (n) { return y + "/" + n; })).then(function () { fl[day] = [nm]; }).catch(function () {});
+    });
   }
   function advUpErr(ex) {
     var m = String(ex && ex.message || ex);
@@ -717,8 +743,20 @@
         h("button", { class: "linkbtn", type: "button", onclick: function () { $("advfile").click(); } }, HV[day] ? "Foto ersetzen" : "Foto wählen"),
         HV[day] ? h("button", { class: "linkbtn", type: "button", onclick: function () { advShow("day", day, ey); } }, "Ansehen") : null,
         HV[day] ? h("button", { class: "linkbtn danger", type: "button", onclick: function () {
-          db.imgDel(advPath(day, ey)).then(function () { HV[day] = false; delete advCache[ey + "/" + day]; advDrawGrid(); advSync(); advStat("Foto entfernt."); }).catch(advUpErr);
+          db.imgDel(advNames(ey, day).map(function (n) { return ey + "/" + n; })).then(function () { HV[day] = false; (advFiles[String(ey)] || {})[day] = []; advDrawGrid(); advSync(); advStat("Foto entfernt."); }).catch(advUpErr);
         } }, "Entfernen") : null));
+    if (HV[day]) {
+      var cur = advFrameOf(ey, day), fr = h("div", { class: "advframes", role: "group", "aria-label": "Rahmen wählen" });
+      ADV_FRAMES.forEach(function (f) {
+        fr.append(h("button", { class: "bchip advfr f-" + f[0] + (cur === f[0] ? " sel" : ""), type: "button", "aria-pressed": String(cur === f[0]), onclick: function () { advSetFrame(ey, day, f[0]); } }, f[1]));
+      });
+      pn.append(h("p", { class: "slabel2" }, "Rahmen"), fr);
+    }
+  }
+  function advSetFrame(y, day, f) {
+    advFrames[y + "/" + day] = f;
+    if (db) db.doc("plan/_advent").set({ frames: advFrames, at: Date.now() }).catch(writeFail);
+    advDrawGrid();
   }
   function advWire() {
     $("advbtn").addEventListener("click", function () { advShow("all"); });
@@ -729,10 +767,10 @@
       if (!db) return;
       if (!advWipe) { advWipe = true; advDrawGrid(); setTimeout(function () { if (advWipe) { advWipe = false; advDrawGrid(); } }, 6000); return; }
       advWipe = false; var y = advEY(), HV = advHaveE(), paths = [];
-      for (var d = 1; d <= 24; d++) if (HV[d]) paths.push(advPath(d, y));
+      for (var d = 1; d <= 24; d++) advNames(y, d).forEach(function (n) { paths.push(y + "/" + n); });
       if (!paths.length) { advStat("Für " + y + " gibt es keine Fotos."); advDrawGrid(); return; }
       db.imgDel(paths).then(function () {
-        for (var d2 = 1; d2 <= 24; d2++) { HV[d2] = false; delete advCache[y + "/" + d2]; }
+        advFiles[String(y)] = {}; for (var d2 = 1; d2 <= 24; d2++) { HV[d2] = false; }
         advStat("Alle Fotos von " + y + " entfernt."); advDrawGrid(); advSync();
       }).catch(advUpErr);
     });
@@ -1386,6 +1424,8 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 115, t: ["Adventskalender: Ein neu hochgeladenes oder ersetztes Foto wird jetzt wirklich angezeigt (vorher blieb das erste hängen).", "Hochkant- und Querformat-Fotos werden komplett und mittig gezeigt, der Rahmen passt sich dem Foto an.", "Neu: Für jedes Foto lässt sich der Rahmen aussuchen (Holz, Gold, Silber, Weiß, Tanne, Zuckerstange)."] },
+    { v: 114, t: ["Kochbuch: „Rezept von einer Webseite einfügen“ steht jetzt unten im Fenster „+ Gericht“. Der extra Knopf ist weg."] },
     { v: 113, t: ["Einkauf: Abgehakte Artikel verschwinden sofort von der Liste. „Alle aufräumen“ gibt es nicht mehr. Ein Fehlklick lässt sich mit „Rückgängig“ zurücknehmen."] },
     { v: 112, t: ["Kochbuch: „📋 Von Webseite“. Rezepttext von einer Webseite kopieren, einfügen, und die App liest Namen, Zutaten, Zubereitung und Dauer heraus. Vor dem Speichern könnt ihr alles prüfen."] },
     { v: 111, t: ["Der „+“-Knopf auf Heute ist wieder entfernt."] },
@@ -2400,9 +2440,8 @@
         h("div", { class: "setbody" },
           h("p", { class: "hint" }, "Auf der Rezeptseite den ganzen Text markieren und kopieren (am Computer Strg+A, dann Strg+C; am Handy lange tippen, „Alles auswählen“, „Kopieren“). Hier einfügen und auf „Übernehmen“ tippen. Zutaten, Zubereitung und Dauer werden eingetragen, ihr prüft sie danach."),
           ta, h("div", { class: "row" }, h("button", { class: "primary", type: "button", onclick: applyPaste }, "Übernehmen"))));
-      if (draft._paste) pasteEl.open = true;
     }
-    var panel = h("div", { class: "panel" }, h("h2", null, draft.id ? "Gericht bearbeiten" : "Neues Gericht"), pasteEl, nameIn, effIn, timeIn, mealIn);
+    var panel = h("div", { class: "panel" }, h("h2", null, draft.id ? "Gericht bearbeiten" : "Neues Gericht"), nameIn, effIn, timeIn, mealIn);
     if (labelDefs.length) {
       var lc = h("div", { class: "bought xchips" });
       labelDefs.forEach(function (l) {
@@ -2464,6 +2503,7 @@
         actions.append(h("button", { class: "linkbtn", type: "button", onclick: function () { confirmRecDel = true; renderEditor(); } }, "Gericht löschen"));
       }
     }
+    if (pasteEl) panel.append(pasteEl);
     panel.append(actions);
     box.append(panel);
   }
@@ -2546,8 +2586,9 @@
     if (r.minutes) draft.minutes = r.minutes;
     if (r.recipe) draft.recipe = r.recipe;
     if (r.ings.length) draft.ings = r.ings.map(function (g) { var o = { name: g.name, store: resolveStore(guessStore(g.name) || curStore), touched: false }; if (g.k) o.k = g.k; return o; });
-    draft.pasteText = ""; draft._paste = false;
+    draft.pasteText = "";
     renderEditor();
+    var nm0 = $("recname"); if (nm0 && nm0.scrollIntoView) nm0.scrollIntoView({ block: "center" });
     toast("Gelesen: " + r.ings.length + (r.ings.length === 1 ? " Zutat" : " Zutaten") + (r.minutes ? ", " + r.minutes + " Min." : "") + ". Bitte kurz prüfen, dann speichern.");
   }
   function saveRecipe() {
@@ -4494,7 +4535,6 @@
   $("cooksearch").addEventListener("input", function (e) { cookQ = e.target.value; renderCook(); });
   $("cooksearchclear").addEventListener("click", function () { cookQ = ""; $("cooksearch").value = ""; renderCook(); $("cooksearch").focus(); });
   $("newrecipe").addEventListener("click", function () { openEditor(null); });
-  $("pasterecipe").addEventListener("click", function () { openEditor(null); draft._paste = true; renderEditor(); });
   $("pickclear").addEventListener("click", function () { picked = {}; renderCook(); });
   $("pickgo").addEventListener("click", function () {
     if (!Object.keys(picked).length) return;
@@ -5159,6 +5199,8 @@
       catalogSaved = cd && Array.isArray(cd.list) ? cd.list.filter(function (c) { return c && typeof c.n === "string"; }) : [];
       var fd = m._filters; delete m._filters;
       slotFilters = fd && fd.map && typeof fd.map === "object" ? fd.map : {};
+      var ad0 = m._advent; delete m._advent;
+      advFrames = ad0 && ad0.frames && typeof ad0.frames === "object" ? ad0.frames : {};
       var rd = m._rules; delete m._rules;
       rulesDoc = rd && rd.rest && typeof rd.rest === "object" ? { rest: rd.rest } : null;
       var ld = m._labels; delete m._labels;

@@ -219,10 +219,10 @@
       },
       /* Bilder (privater Speicher "advent") */
       imgList: function (dir) {
-        return sb.storage.from("advent").list(dir, { limit: 100 }).then(function (r) { if (r.error) throw mapError(r.error); return r.data || []; });
+        return sb.storage.from("advent").list(dir, { limit: 1000 }).then(function (r) { if (r.error) throw mapError(r.error); return r.data || []; });
       },
       imgPut: function (path, blob) {
-        return sb.storage.from("advent").upload(path, blob, { upsert: true, contentType: "image/jpeg", cacheControl: "3600" }).then(function (r) { if (r.error) throw mapError(r.error); });
+        return sb.storage.from("advent").upload(path, blob, { upsert: true, contentType: "image/jpeg", cacheControl: "31536000" }).then(function (r) { if (r.error) throw mapError(r.error); });
       },
       imgGet: function (path) {
         return sb.storage.from("advent").download(path).then(function (r) { if (r.error) throw mapError(r.error); return r.data; });
