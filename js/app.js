@@ -1057,12 +1057,122 @@
   }
 
   /* Darstellung: Statistik */
+
+  /* Monatsabschluss: Vergleich der beiden für einen Monat ("YYYY-MM") */
+  var mabYm = null, mabOpen = false, mabTimer = 0;
+  function ymOf(str) { return str.slice(0, 7); }
+  function ymAdd(ym, d) { var p = ym.split("-").map(Number); var n = p[0] * 12 + (p[1] - 1) + d; return Math.floor(n / 12) + "-" + pad(n % 12 + 1); }
+  function ymName(ym) { var p = ym.split("-").map(Number); return MONTHS[p[1] - 1] + " " + p[0]; }
+  function monthReport(ym) {
+    var it = logs.filter(function (l) { return l.date && ymOf(l.date) === ym; });
+    var r = { ym: ym, n: it.length, cnt: { F: 0, C: 0 }, pts: { F: 0, C: 0 }, given: { F: 0, C: 0 }, got: { F: 0, C: 0 }, byTask: {}, wait: null, together: [] };
+    var byId = {};
+    (tasks || []).forEach(function (t) { byId[t.id] = t; });
+    it.forEach(function (l) {
+      var w = l.by === "C" ? "C" : "F";
+      r.cnt[w]++; r.pts[w] += ptsNet(l, w);
+      var g = giftOf(l);
+      if (g) { r.given[l.gift.from === "C" ? "C" : "F"] += g; r.got[w] += g; }
+      var k = l.taskId || l.task;
+      var e = r.byTask[k] || (r.byTask[k] = { name: l.task || "?", F: 0, C: 0, tog: 0 });
+      e[w]++;
+      if (l.together && w === "F") e.tog++;
+    });
+    r.pts.F = Math.max(0, r.pts.F); r.pts.C = Math.max(0, r.pts.C);
+    /* am längsten hinausgezögert: Tage nach dem Fälligkeitstag (letzte Erledigung + Intervall) */
+    it.forEach(function (l) {
+      var t = byId[l.taskId];
+      var iv = t ? Number(t.intervalDays) : 0;
+      if (!t || !(iv > 0)) return;
+      var prev = null;
+      logs.forEach(function (x) {
+        if (x.taskId === l.taskId && x.date && x.date < l.date && (!prev || x.date > prev)) prev = x.date;
+      });
+      if (!prev) return;
+      var late = dn(l.date) - (dn(prev) + iv);
+      if (late > 0 && (!r.wait || late > r.wait.days)) r.wait = { name: l.task, days: late, by: l.by === "C" ? "C" : "F" };
+    });
+    var list = Object.keys(r.byTask).map(function (k) { return r.byTask[k]; });
+    r.top = list.slice().sort(function (a, b) { return (b.F + b.C) - (a.F + a.C); }).filter(function (e) { return e.F + e.C > 0; }).slice(0, 3);
+    r.together = list.filter(function (e) { return e.tog > 0; }).sort(function (a, b) { return b.tog - a.tog; }).slice(0, 3);
+    r.most = list.filter(function (e) { return e.F + e.C >= 2 && e.F !== e.C; }).sort(function (a, b) { return Math.abs(b.F - b.C) - Math.abs(a.F - a.C); }).slice(0, 4);
+    return r;
+  }
+  function who2(a, b, what) { return a === b ? "Gleichstand" : (a > b ? "F" : "C") + " liegt vorn"; }
+  function monthCard(ym) {
+    var r = monthReport(ym), pr = monthReport(ymAdd(ym, -1));
+    var c = h("div", { class: "mabcard" });
+    if (!r.n) { c.append(h("p", { class: "fair" }, "In diesem Monat wurde nichts erledigt.")); return c; }
+    function duo(label, a, b) {
+      return h("div", { class: "mabrow" }, h("span", { class: "mablbl" }, label),
+        h("span", { class: "mabF" }, "F " + a), h("span", { class: "mabC" }, "C " + b),
+        h("span", { class: "mabwho" }, who2(a, b)));
+    }
+    c.append(duo("Punkte", r.pts.F, r.pts.C), duo("Aufgaben", r.cnt.F, r.cnt.C));
+    if (pr.n) c.append(h("p", { class: "fair mabsmall" }, "Vormonat: Punkte F " + pr.pts.F + " · C " + pr.pts.C + ", Aufgaben F " + pr.cnt.F + " · C " + pr.cnt.C));
+    var sw = r.given.F + r.given.C;
+    c.append(h("h3", null, "🎁 Tauschbörse"));
+    c.append(h("p", { class: "fair" }, sw
+      ? (r.given.F === r.given.C ? "Ihr habt gleich viele Punkte verschenkt (je " + r.given.F + ")." : (r.given.F > r.given.C ? "F" : "C") + " hat mehr Punkte getauscht: verschenkt F " + r.given.F + " · C " + r.given.C + ", bekommen F " + r.got.F + " · C " + r.got.C + ".")
+      : "Diesen Monat wurde nichts getauscht."));
+    if (r.top.length) {
+      c.append(h("h3", null, "Am häufigsten erledigt"));
+      var ul = h("ul", { class: "mablist" });
+      r.top.forEach(function (e) { ul.append(h("li", null, e.name + " – " + (e.F + e.C) + "× (F " + e.F + " · C " + e.C + ")")); });
+      c.append(ul);
+    }
+    if (r.most.length) {
+      c.append(h("h3", null, "Wer macht was am meisten"));
+      var u2 = h("ul", { class: "mablist" });
+      r.most.forEach(function (e) { u2.append(h("li", null, e.name + ": " + (e.F > e.C ? "F" : "C") + " (F " + e.F + " · C " + e.C + ")")); });
+      c.append(u2);
+    }
+    c.append(h("h3", null, "Am längsten hinausgezögert"));
+    c.append(h("p", { class: "fair" }, r.wait ? "„" + r.wait.name + "“ war " + r.wait.days + (r.wait.days === 1 ? " Tag" : " Tage") + " überfällig, bevor " + r.wait.by + " es gemacht hat." : "Nichts war überfällig. Stark!"));
+    if (r.together.length) {
+      c.append(h("h3", null, "Oft zusammen erledigt"));
+      var u3 = h("ul", { class: "mablist" });
+      r.together.forEach(function (e) { u3.append(h("li", null, e.name + " – " + e.tog + "×")); });
+      c.append(u3);
+    }
+    return c;
+  }
+  function checkMonth() {
+    if (mabOpen || mailOpen || advOpen || tasks === null || !logs.length || document.getElementById("newsbox")) return;
+    if ($("appview").hidden) return;
+    var ym = ymAdd(ymOf(todayStr()), -1);
+    if (lsGet("pp-mab-" + ym) || !logs.some(function (l) { return l.date && ymOf(l.date) === ym; })) return;
+    mabOpen = true;
+    var ov = h("div", { class: "mailov mabov", role: "dialog", "aria-modal": "true", "aria-label": "Monatsabschluss" });
+    function close() {
+      lsSet("pp-mab-" + ym, "1");
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+      document.removeEventListener("keydown", onKey);
+      mabOpen = false;
+    }
+    function onKey(e) { if (e.key === "Escape") close(); }
+    var ok = h("button", { class: "yes", type: "button", onclick: close }, "Schön, danke!");
+    ov.append(h("div", { class: "mabbox" }, h("h2", null, "📊 Monatsabschluss " + ymName(ym)), monthCard(ym), ok));
+    document.addEventListener("keydown", onKey);
+    document.body.append(ov);
+    ok.focus();
+  }
+  function monthPanel() {
+    var cur = ymOf(todayStr());
+    if (!mabYm) mabYm = ymAdd(cur, -1);
+    var title = h("h2", null, "Monatsabschluss " + ymName(mabYm));
+    var prev = h("button", { class: "ghost mabnav", type: "button", "aria-label": "Vormonat", onclick: function () { mabYm = ymAdd(mabYm, -1); renderStats(); } }, "‹");
+    var next = h("button", { class: "ghost mabnav", type: "button", "aria-label": "Nächster Monat", onclick: function () { mabYm = ymAdd(mabYm, 1); renderStats(); } }, "›");
+    next.disabled = mabYm >= cur;
+    return h("div", { class: "panel mab" }, h("div", { class: "mabhead" }, prev, title, next), monthCard(mabYm));
+  }
   function renderStats() {
     var box = $("stats");
     box.replaceChildren();
     var today = dn(todayStr());
     var span = period === "all" ? null : Number(period);
     var items = logs.filter(function (l) { return l.date && (span === null || dn(l.date) >= today - (span - 1)); });
+    box.append(monthPanel());
     if (!items.length) {
       box.append(h("div", { class: "empty" },
         h("b", null, "Noch keine Erledigungen in diesem Zeitraum"),
@@ -1424,6 +1534,7 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 116, t: ["Neu: Monatsabschluss im Putzplan. Am Anfang jedes Monats kommt eine Übersicht über den Vormonat: Punkte und Aufgaben im Vergleich, wer mehr getauscht hat, was am häufigsten erledigt wurde, was am längsten liegen blieb und was ihr oft zusammen macht. Ihr findet ihn auch in der Statistik (mit Pfeilen für andere Monate)."] },
     { v: 115, t: ["Adventskalender: Ein neu hochgeladenes oder ersetztes Foto wird jetzt wirklich angezeigt (vorher blieb das erste hängen).", "Hochkant- und Querformat-Fotos werden komplett und mittig gezeigt, der Rahmen passt sich dem Foto an.", "Neu: Für jedes Foto lässt sich der Rahmen aussuchen (Holz, Gold, Silber, Weiß, Tanne, Zuckerstange)."] },
     { v: 114, t: ["Kochbuch: „Rezept von einer Webseite einfügen“ steht jetzt unten im Fenster „+ Gericht“. Der extra Knopf ist weg."] },
     { v: 113, t: ["Einkauf: Abgehakte Artikel verschwinden sofort von der Liste. „Alle aufräumen“ gibt es nicht mehr. Ein Fehlklick lässt sich mit „Rückgängig“ zurücknehmen."] },
@@ -5182,7 +5293,7 @@
     setupNetBar(store);
     listen("tasks", function (a) { tasks = a; render(); checkMail(); });
     advWire(); advSync(); advRefresh();
-    listen("log", function (a) { logs = a; renderSummary(); renderStats(); });
+    listen("log", function (a) { logs = a; renderSummary(); renderStats(); clearTimeout(mabTimer); mabTimer = setTimeout(checkMonth, 500); });
     listen("stores", function (a) { stores = a; renderShop(); });
     var legacyGone = {};
     listen("shop", function (a) {

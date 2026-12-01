@@ -1255,3 +1255,19 @@ li.task.swipeback { transition: transform .2s ease-out, background .2s; }
 .advfr.f-weiss { border-left-color: #ffffff; }
 .advfr.f-tanne { border-left-color: #1f5a43; }
 .advfr.f-zucker { border-left-color: #c8362d; }
+
+/* Monatsabschluss */
+.mabhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mabhead h2 { flex: 1; text-align: center; }
+.mabnav { min-width: 40px; min-height: 40px; font-size: 1.3rem; }
+.mabcard { display: flex; flex-direction: column; gap: 8px; }
+.mabcard h3 { margin: 10px 0 0; font-size: 0.95rem; }
+.mabrow { display: grid; grid-template-columns: 5.5em 1fr 1fr; gap: 4px 10px; align-items: baseline; }
+.mablbl { font-weight: 600; }
+.mabF { color: var(--f); font-weight: 700; font-variant-numeric: tabular-nums; }
+.mabC { color: var(--c); font-weight: 700; font-variant-numeric: tabular-nums; }
+.mabwho { grid-column: 2 / 4; font-size: 0.85rem; color: var(--muted); }
+.mabsmall { font-size: 0.82rem; }
+.mablist { margin: 0; padding-left: 1.2em; font-size: 0.92rem; }
+.mabbox { background: var(--surface); color: var(--text, inherit); border-radius: 16px; padding: 18px; width: min(92vw, 420px); max-height: 88vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.mabbox h2 { margin: 0; font-size: 1.15rem; }
