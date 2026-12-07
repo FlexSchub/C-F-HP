@@ -100,8 +100,20 @@
   function pointsOf(x) { var n = Math.round(Number(x && x.points)); return n >= 1 ? Math.min(n, 10) : 1; }
   /* Tauschbörse: Bonus-Punkte, die eine Person für eine Aufgabe dazulegt */
   function giftOf(l) { var n = Math.round(Number(l && l.gift && l.gift.pts)); return n >= 1 ? Math.min(n, 10) : 0; }
+  /* Verspätung: Ab dem 4. Tag nach Fälligkeit −1 Punkt pro Tag (höchstens −10) für die zugeteilte Person.
+     Nicht bei „egal wer“, „nach Bedarf“, Folgeaufgaben oder wenn ein Bonus angeboten wurde. */
+  function lateOf(t) {
+    if (!t || t.pending === true || isDemand(t) || t.assignee === "egal" || !t.lastDone || offerOf(t)) return null;
+    var days = Number(t.intervalDays) || 7;
+    var o = dn(todayStr()) - (dn(t.lastDone) + days);
+    var pen = Math.min(10, Math.max(0, o - 3));
+    if (pen < 1) return null;
+    return { who: info(t).who, pts: pen, days: o };
+  }
+  function lateOfLog(l) { var n = Math.round(Number(l && l.late && l.late.pts)); return n >= 1 ? Math.min(n, 10) : 0; }
   function ptsNet(l, who) {
     var p = 0;
+    if (lateOfLog(l) && l.late.who === who) p -= lateOfLog(l);
     if (l.by === who) p += pointsOf(l) + giftOf(l);
     if (l.gift && l.gift.from === who && l.by !== who) p -= giftOf(l);
     return p;
@@ -350,9 +362,11 @@
     var ref = db.doc("tasks/" + t.id);
     var whoList = both ? ["F", "C"] : [by];
     var lrefs = whoList.map(function () { return db.collection("log").doc(); });
-    var entries = whoList.map(function (w) {
+    var late = lateOf(t);
+    var entries = whoList.map(function (w, wi) {
       var en = { taskId: t.id, task: t.name, room: t.room || "Überall", by: w, date: todayStr(), at: Date.now(), points: pointsOf(t) };
       if (both) en.together = true;
+      if (late && wi === 0) en.late = { who: late.who, pts: late.pts };
       if (giftNow) en.gift = { from: giftNow.by, pts: giftNow.pts, offerDate: giftNow.date };
       return en;
     });
@@ -361,7 +375,7 @@
     var folWrites = fol.map(function (x) { return db.doc("tasks/" + x.id).update({ pending: true, pendingBy: t.name }); });
     Promise.all([ref.update(next)].concat(lrefs.map(function (lr, i) { return lr.set(entries[i]); }), folWrites)).then(function () {
       var days = Number(t.intervalDays) || 7;
-      toast("„" + t.name + "“ erledigt" + (both ? " (zusammen, beide bekommen " + pointsOf(t) + (pointsOf(t) === 1 ? " Punkt" : " Punkte") + ")." : giftNow ? " " + giftNow.pts + (giftNow.pts === 1 ? " Bonus-Punkt" : " Bonus-Punkte") + " von " + giftNow.by + " gutgeschrieben." : ".") + (fol.length ? " Jetzt fällig: " + fol.map(function (x) { return x.name; }).join(", ") + "." : "") + (demand ? "" : " Wieder dran " + (days === 1 ? "morgen" : "in " + days + " Tagen") + "."), "Rückgängig", function () {
+      toast("„" + t.name + "“ erledigt" + (both ? " (zusammen, beide bekommen " + pointsOf(t) + (pointsOf(t) === 1 ? " Punkt" : " Punkte") + ")." : giftNow ? " " + giftNow.pts + (giftNow.pts === 1 ? " Bonus-Punkt" : " Bonus-Punkte") + " von " + giftNow.by + " gutgeschrieben." : ".")+ (late ? " " + late.who + " bekommt " + late.pts + (late.pts === 1 ? " Punkt" : " Punkte") + " Abzug (zu spät)." : "") + (fol.length ? " Jetzt fällig: " + fol.map(function (x) { return x.name; }).join(", ") + "." : "") + (demand ? "" : " Wieder dran " + (days === 1 ? "morgen" : "in " + days + " Tagen") + "."), "Rückgängig", function () {
         Promise.all([ref.update(prev)].concat(lrefs.map(function (lr) { return lr.delete(); }), folPrev.map(function (x) { return db.doc("tasks/" + x.id).update({ pending: x.pending, pendingBy: x.pendingBy }); }))).catch(writeFail);
       });
     }).catch(writeFail);
@@ -451,6 +465,7 @@
     if (t.assignee === "abwechselnd") metaParts.push("abwechselnd");
     if (t.assignee === "egal") metaParts.push("egal wer");
     if (pointsOf(t) > 1) metaParts.push(pointsOf(t) + " Punkte");
+    var lt = lateOf(t);
     var fol = (Array.isArray(t.follow) ? t.follow : []).map(function (id) { var x = (tasks || []).filter(function (y) { return y.id === id; })[0]; return x ? x.name : ""; }).filter(Boolean);
     if (fol.length) metaParts.push("danach: " + fol.join(", "));
     var li = h("li", { class: "task" + (isNewId("task", t.id) ? " glidein" : "") });
@@ -479,7 +494,8 @@
         h("span", { class: "due " + status }, inf.pending ? "fällig" + (t.pendingBy ? " nach „" + t.pendingBy + "“" : "") : inf.demand ? agoText(t.lastDone) : dueText(inf.d))),
         offer ? (offer.by !== me && offer.status !== "accepted"
           ? h("button", { class: "giftb", type: "button", title: "Brief öffnen", onclick: function () { showMail({ k: "offer", t: t, o: offer }); } }, "🎁 +" + offer.pts + " Bonus von " + offer.by + " · Brief öffnen")
-          : h("div", { class: "giftb" }, "🎁 +" + offer.pts + (offer.by === me ? " von dir" : " Bonus von " + offer.by) + (offer.status === "accepted" ? " · angenommen" : " · wartet auf Antwort"))) : null),
+          : h("div", { class: "giftb" }, "🎁 +" + offer.pts + (offer.by === me ? " von dir" : " Bonus von " + offer.by) + (offer.status === "accepted" ? " · angenommen" : " · wartet auf Antwort"))) : null,
+        lt ? h("div", { class: "giftb lateb" }, "⏰ −" + lt.pts + (lt.pts === 1 ? " Punkt" : " Punkte") + " für " + lt.who + ", wenn es heute erledigt wird") : null),
       h("div", { class: "side" },
         canOffer ? h("button", { class: "tog gift", type: "button", title: "Bonus-Punkte anbieten", "aria-label": "Bonus-Punkte anbieten: " + t.name, onclick: function () { open[t.id] = true; offerFor = t.id; offerPts = 1; confirmDel = null; render(); } }, "🎁") : null,
         h("button", { class: "tog", type: "button", title: "Zusammen erledigt (beide bekommen die Punkte)", "aria-label": "Zusammen erledigt: " + t.name, onclick: function (ev) { burstFrom = ev.currentTarget; markDone(t, true); burstFrom = null; } }, "👥"),
@@ -1047,6 +1063,15 @@
     groups.forEach(function (g) {
       var items = shown.filter(function (x) { return g[1](x.d, x); });
       if (!items.length) return;
+      if (g[0] === "Nach Bedarf") {
+        /* Häufig Erledigtes steht oben: Zählung der letzten 90 Tage, dann Gesamtzahl, dann Name */
+        var since = dn(todayStr()) - 90, fq = {};
+        logs.forEach(function (l) { if (l.taskId && l.date && dn(l.date) >= since) fq[l.taskId] = (fq[l.taskId] || 0) + 1; });
+        var tot = function (t) { return (Number(t.countF) || 0) + (Number(t.countC) || 0); };
+        items.sort(function (a, b) {
+          return (fq[b.t.id] || 0) - (fq[a.t.id] || 0) || tot(b.t) - tot(a.t) || String(a.t.name).localeCompare(String(b.t.name), "de");
+        });
+      }
       var ul = h("ul", { class: "tasks" });
       items.forEach(function (x) { ul.append(row(x.t)); });
       var gk = "pp-fold-" + g[0], det = h("details", { class: "group fold" }, h("summary", null, h("h2", null, g[0], h("span", { class: "n" }, String(items.length))), h("span", { class: "chev", "aria-hidden": "true" })), ul);
@@ -1284,7 +1309,7 @@
             h("button", { class: "linkbtn danger", type: "button", onclick: function () { removeLog(l); } }, "Entfernen"),
             h("button", { class: "linkbtn", type: "button", onclick: function () { confirmLogDel = null; renderStats(); } }, "Behalten"))
         : h("button", { class: "x", type: "button", "aria-label": "Erledigt-Eintrag entfernen: " + (l.task || "Aufgabe"), title: "Aus erledigt entfernen", onclick: function () { confirmLogDel = l.id; renderStats(); } }, "×");
-      ul.append(h("li", null, h("span", { class: "chip " + who }, who), h("span", { class: "rt" }, (l.task || "Aufgabe") + (pointsOf(l) > 1 ? " · " + pointsOf(l) + " P." : "") + (giftOf(l) ? " · 🎁 +" + giftOf(l) + " von " + l.gift.from : "") + (l.together ? " · zusammen" : "")), h("span", { class: "rd" }, fmt(l.date)), del));
+      ul.append(h("li", null, h("span", { class: "chip " + who }, who), h("span", { class: "rt" }, (l.task || "Aufgabe") + (pointsOf(l) > 1 ? " · " + pointsOf(l) + " P." : "") + (giftOf(l) ? " · 🎁 +" + giftOf(l) + " von " + l.gift.from : "") + (lateOfLog(l) ? " · ⏰ −" + lateOfLog(l) + " für " + l.late.who : "") + (l.together ? " · zusammen" : "")), h("span", { class: "rd" }, fmt(l.date)), del));
     });
     box.append(h("div", { class: "panel" }, h("h2", null, "Zuletzt erledigt"), ul));
     box.append(monthPanel());
@@ -1550,6 +1575,8 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 119, t: ["Putzplan: Wer eine zugeteilte Aufgabe liegen lässt, bekommt Minuspunkte. Ab dem 4. Tag nach Fälligkeit −1 Punkt pro Tag, höchstens −10. Gebucht wird beim Erledigen: Wer sie dann macht, bekommt die normalen Punkte, die zugeteilte Person den Abzug. Nicht bei „egal wer“, „Nach Bedarf“ und wenn ein Bonus angeboten wurde. Im Aufgaben-Eintrag steht ein ⏰-Hinweis."] },
+    { v: 118, t: ["Putzplan: Aufgaben „Nach Bedarf“ sortieren sich jetzt selbst. Was ihr in den letzten 90 Tagen am häufigsten erledigt habt, steht oben, Seltenes rutscht nach unten."] },
     { v: 117, t: ["Bus-Rennen: Wenn ein Bus mit Platten einen Bus sieht, wird er jetzt vor euren Augen repariert (Schraubenschlüssel und Funken). Ist der Platten weg, glänzt der Bus kurz.", "Monatsabschluss: kommt am 1. des Monats als Brief auf die Startseite, mit Knopf zur Statistik. In der Putzplan-Statistik steckt er jetzt in einem aufklappbaren Feld. Hast du den Brief einmal gesehen, kommt er nicht mehr auf die Startseite."] },
     { v: 116, t: ["Neu: Monatsabschluss im Putzplan. Am Anfang jedes Monats kommt eine Übersicht über den Vormonat: Punkte und Aufgaben im Vergleich, wer mehr getauscht hat, was am häufigsten erledigt wurde, was am längsten liegen blieb und was ihr oft zusammen macht. Ihr findet ihn auch in der Statistik (mit Pfeilen für andere Monate)."] },
     { v: 115, t: ["Adventskalender: Ein neu hochgeladenes oder ersetztes Foto wird jetzt wirklich angezeigt (vorher blieb das erste hängen).", "Hochkant- und Querformat-Fotos werden komplett und mittig gezeigt, der Rahmen passt sich dem Foto an.", "Neu: Für jedes Foto lässt sich der Rahmen aussuchen (Holz, Gold, Silber, Weiß, Tanne, Zuckerstange)."] },

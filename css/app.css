@@ -1291,3 +1291,5 @@ li.task.swipeback { transition: transform .2s ease-out, background .2s; }
 .mab > summary { cursor: pointer; font-family: var(--font-display); font-weight: 600; font-size: 0.95rem; min-height: 40px; display: flex; align-items: center; }
 .mab[open] > summary { margin-bottom: 8px; }
 @media (prefers-reduced-motion: reduce) { .mabbox { animation: none; } }
+
+.giftb.lateb { color: var(--bad, #b3261e); }
