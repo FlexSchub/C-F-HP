@@ -1575,6 +1575,7 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 120, t: ["Neu: Jahreszeiten-Look. Die Kopfzeile bekommt je nach Jahreszeit eine kleine Landschaft, die dem Schwung folgt (Frühling, Sommer, Herbst, Winter), und manche Rahmen sind leicht geschmückt. In den Einstellungen unter „Aussehen“ kannst du es ausschalten.", "Kalender: Tippst du einen Termin an, siehst du erst die Fakten. Oben rechts sind drei Symbole: kopieren, bearbeiten und löschen."] },
     { v: 119, t: ["Putzplan: Wer eine zugeteilte Aufgabe liegen lässt, bekommt Minuspunkte. Ab dem 4. Tag nach Fälligkeit −1 Punkt pro Tag, höchstens −10. Gebucht wird beim Erledigen: Wer sie dann macht, bekommt die normalen Punkte, die zugeteilte Person den Abzug. Nicht bei „egal wer“, „Nach Bedarf“ und wenn ein Bonus angeboten wurde. Im Aufgaben-Eintrag steht ein ⏰-Hinweis."] },
     { v: 118, t: ["Putzplan: Aufgaben „Nach Bedarf“ sortieren sich jetzt selbst. Was ihr in den letzten 90 Tagen am häufigsten erledigt habt, steht oben, Seltenes rutscht nach unten."] },
     { v: 117, t: ["Bus-Rennen: Wenn ein Bus mit Platten einen Bus sieht, wird er jetzt vor euren Augen repariert (Schraubenschlüssel und Funken). Ist der Platten weg, glänzt der Bus kurz.", "Monatsabschluss: kommt am 1. des Monats als Brief auf die Startseite, mit Knopf zur Statistik. In der Putzplan-Statistik steckt er jetzt in einem aufklappbaren Feld. Hast du den Brief einmal gesehen, kommt er nicht mehr auf die Startseite."] },
@@ -3806,8 +3807,50 @@
     } else { calAnchor += dir * 7; calSel = calAnchor; }
     renderCal();
   }
+  /* Termin ansehen: erst nur die Fakten, oben rechts Kopieren / Bearbeiten / Löschen */
+  var EVI = {
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/></svg>',
+    del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>'
+  };
+  function repText(e) {
+    var n = Math.round(Number(e.repEvery)) || 1, U = { d: ["täglich", "Tage"], w: ["wöchentlich", "Wochen"], m: ["monatlich", "Monate"], j: ["jährlich", "Jahre"] }[e.repUnit];
+    return (n === 1 ? U[0] : "alle " + n + " " + U[1]) + (e.repUntil ? ", bis " + fmt(String(e.repUntil)) : "");
+  }
+  function closeEvView() { var v = document.getElementById("evview"); if (v) v.hidden = true; }
   function openEv(e, ds) {
-    var occ = e && e.occDate ? e.occDate : "";
+    if (!e) { editEv(null, ds); return; }
+    var occ = e.occDate || "", src = e.master || e, reps = isRepeating(src);
+    var v = document.getElementById("evview");
+    if (!v) { v = h("section", { class: "panel", id: "evview" }); $("evform").parentNode.insertBefore(v, $("evform")); }
+    v.replaceChildren();
+    var w = evWho(e), ico = function (cls, html, label, fn) {
+      var b = h("button", { class: "evico " + cls, type: "button", "aria-label": label, title: label, onclick: fn }); b.innerHTML = html; return b;
+    };
+    var confirmRow = h("div", { class: "row", hidden: "" });
+    var tools = h("div", { class: "evtools" },
+      ico("", EVI.copy, "Termin kopieren", function () { editEv(src, null, occ); copyEv(); }),
+      ico("", EVI.edit, "Termin bearbeiten", function () { editEv(e); }),
+      ico("danger", EVI.del, "Termin löschen", function () { confirmRow.hidden = !confirmRow.hidden; }));
+    v.append(h("div", { class: "evvhead" }, h("h2", null, e.title || "Termin"), tools));
+    var fact = function (k, val) { if (val) v.append(h("div", { class: "evfact" }, h("span", { class: "k" }, k), h("span", { class: "v" }, val))); };
+    var d0 = String(e.date), dd = dn(d0);
+    fact("Für wen", WHO_NAMES[w]);
+    fact("Wann", WD[(dd + 3) % 7] + " " + fmt(d0) + (evEndStr(e) !== d0 ? " bis " + fmt(evEndStr(e)) : "") + " · " + (isAllDay(e) ? "ganztägig" : e.start + (e.end ? "–" + e.end : "")));
+    fact("Wo", e.place);
+    fact("Wiederholung", reps ? repText(src) : "");
+    fact("Notiz", e.note);
+    confirmRow.append(
+      h("button", { class: "linkbtn danger", type: "button", onclick: function () { editEv(src, null, occ); confirmEvDel = true; $("evdel").click(); } }, reps ? "Ja, ganze Serie löschen" : "Ja, Termin löschen"),
+      reps && occ ? h("button", { class: "linkbtn danger", type: "button", onclick: function () { editEv(src, null, occ); $("evskip").click(); } }, "Nur den " + fmt(occ) + " überspringen") : null,
+      h("button", { class: "linkbtn", type: "button", onclick: function () { confirmRow.hidden = true; } }, "Abbrechen"));
+    v.append(confirmRow, h("div", { class: "row" }, h("button", { class: "linkbtn", type: "button", onclick: function () { closeEvView(); $("calmain").hidden = false; renderCal(); } }, "Zurück")));
+    v.hidden = false; $("calmain").hidden = true; $("evform").hidden = true;
+    try { window.scrollTo(0, 0); } catch (x) {}
+  }
+  function editEv(e, ds, forceOcc) {
+    closeEvView();
+    var occ = forceOcc !== undefined ? forceOcc : (e && e.occDate ? e.occDate : "");
     if (e && e.master) e = e.master;
     evDraft = { id: e ? e.id : null, occ: occ, rep: !!(e && isRepeating(e)), src: e || null }; confirmEvDel = false;
     var def = ds || dnToStr(calSel || dn(todayStr()));
@@ -3861,7 +3904,7 @@
   $("evdate").addEventListener("change", function () {
     if (evDraft && evDraft.copySpan > 0 && $("evdate").value) $("evend").value = dnToStr(dn($("evdate").value) + evDraft.copySpan);
   });
-  function closeEv() { evDraft = null; confirmEvDel = false; $("evform").hidden = true; $("calmain").hidden = false; renderCal(); }
+  function closeEv() { evDraft = null; confirmEvDel = false; closeEvView(); $("evform").hidden = true; $("calmain").hidden = false; renderCal(); }
   function syncEvRep() {
     var v = $("evrep").value;
     $("evrepbox").hidden = !v;
@@ -4830,6 +4873,85 @@
   });
   applyColors(); renderColors(); renderTheme();
   try { if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { applyColors(); renderColors(); renderTheme(); }); } catch (e) {}
+
+
+  /* ---------- Jahreszeiten: Landschaft im Kopf, kleine Deko an den Rahmen ---------- */
+  var SEA_NS = "http://www.w3.org/2000/svg";
+  function seasonNow() {
+    var f = lsGet("pp-seasonforce"); if (f === "spring" || f === "summer" || f === "autumn" || f === "winter") return f;
+    var m = new Date().getMonth();
+    return m >= 2 && m <= 4 ? "spring" : m <= 7 && m >= 5 ? "summer" : m >= 8 && m <= 10 ? "autumn" : "winter";
+  }
+  function seasonOn() { return lsGet("pp-season") !== "off"; }
+  /* Unterkante der vorderen Welle (gleiche Kurve wie das Wellenband im CSS), in Einheiten 0..320 / 0..200 */
+  function waveY(x) {
+    function bz(p0, p1, p2, p3, t) { var u = 1 - t; return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3; }
+    var seg = x >= 160 ? [[320, 110], [260, 150], [220, 90], [160, 120]] : [[160, 120], [100, 150], [60, 150], [0, 120]];
+    var best = 120, bd = 1e9;
+    for (var i = 0; i <= 40; i++) {
+      var t = i / 40, px = bz(seg[0][0], seg[1][0], seg[2][0], seg[3][0], t), d = Math.abs(px - x);
+      if (d < bd) { bd = d; best = bz(seg[0][1], seg[1][1], seg[2][1], seg[3][1], t); }
+    }
+    return best;
+  }
+  function sEl(name, attrs, kids) {
+    var e = document.createElementNS(SEA_NS, name);
+    Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    (kids || []).forEach(function (c) { e.appendChild(c); });
+    return e;
+  }
+  function seasonArt() {
+    var host = document.getElementById("seasonart");
+    var on = seasonOn(), sea = seasonNow();
+    SEASON_NAMES.forEach(function (n) { document.body.classList.toggle("season-" + n, on && n === sea); });
+    if (!host) { host = document.createElement("div"); host.id = "seasonart"; host.setAttribute("aria-hidden", "true"); document.body.appendChild(host); }
+    host.replaceChildren();
+    if (!on) return;
+    var W = Math.max(280, host.clientWidth || window.innerWidth), H = 156;
+    var svg = sEl("svg", { viewBox: "0 0 " + W + " " + H, width: String(W), height: String(H) });
+    function edge(f) { return waveY(f * 320) * H / 200; }
+    function tree(f, c, sc, stem) { var x = f * W, y = edge(f) + 2; return sEl("g", { transform: "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") scale(" + sc + ")" }, [sEl("rect", { x: "-1", y: "-5", width: "2", height: "6", fill: stem || "#5a3d27" }), sEl("circle", { cx: "0", cy: "-11", r: "6.5", fill: c })]); }
+    function pine(f, c, sc) { var x = f * W, y = edge(f) + 2; return sEl("g", { transform: "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") scale(" + sc + ")" }, [sEl("path", { d: "M0 -22 L7 -8 H-7Z M0 -15 L9 -1 H-9Z", fill: c }), sEl("path", { d: "M0 -22 L3 -16 H-3Z M0 -15 L4.5 -9 H-4.5Z", fill: "#fff" })]); }
+    function flower(f, c, sc) { var x = f * W, y = edge(f) + 2; return sEl("g", { transform: "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") scale(" + sc + ")" }, [sEl("rect", { x: "-.5", y: "-8", width: "1", height: "8", fill: "#4f9a45" }), sEl("circle", { cy: "-9", r: "3", fill: c }), sEl("circle", { cy: "-9", r: "1.1", fill: "#ffd54f" })]); }
+    function leaf(x, y, c, r) { return sEl("path", { d: "M0 0 q4 4 0 9 q-4 -5 0 -9z", fill: c, opacity: ".9", transform: "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ") rotate(" + r + ")" }); }
+    function dot(x, y, r, c, o) { return sEl("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: String(r), fill: c, opacity: String(o || 1) }); }
+    var k = [];
+    if (sea === "spring") {
+      k.push(dot(.64 * W, 30, 11, "#fff6c9", .9), sEl("ellipse", { cx: (.3 * W).toFixed(0), cy: "30", rx: "20", ry: "5", fill: "#fff", opacity: ".25" }));
+      [[.05, "#f7b6d2"], [.5, "#f4a3c6"], [.7, "#f7b6d2"]].forEach(function (a, i) { k.push(tree(a[0], a[1], i === 1 ? 1 : 1.3)); });
+      [[.12, "#fff"], [.18, "#ffd0e4"], [.58, "#fff"], [.64, "#ffd0e4"], [.77, "#fff"]].forEach(function (a) { k.push(flower(a[0], a[1], .9)); });
+    } else if (sea === "summer") {
+      k.push(dot(.64 * W, 32, 22, "#ffd54f", .22), dot(.64 * W, 32, 13, "#ffd54f", 1));
+      [[.05, "#2e9a4e"], [.5, "#3aa85a"], [.7, "#2e9a4e"]].forEach(function (a, i) { k.push(tree(a[0], a[1], i === 1 ? 1 : 1.35)); });
+      [[.13, 1.1], [.19, .9], [.58, 1.1], [.63, .9], [.77, 1]].forEach(function (a) { k.push(flower(a[0], "#ffca28", a[1])); });
+    } else if (sea === "autumn") {
+      k.push(dot(.64 * W, 32, 11, "#ffe7b0", .85));
+      [[.05, "#d9631e"], [.5, "#e8a02c"], [.7, "#c2441b"]].forEach(function (a, i) { k.push(tree(a[0], a[1], i === 1 ? 1 : 1.4)); });
+      [[.25, 22, 20], [.42, 52, -30], [.58, 40, 10], [.74, 62, 40], [.15, 58, -10]].forEach(function (a, i) { k.push(leaf(a[0] * W, a[1], i % 2 ? "#c2441b" : "#e8a02c", a[2])); });
+    } else {
+      k.push(dot(.64 * W, 32, 10, "#f4f1e0", 1));
+      [[.1, 28], [.3, 14], [.45, 40], [.56, 20], [.8, 18], [.22, 54], [.72, 56]].forEach(function (a) { k.push(dot(a[0] * W, a[1], 1.2, "#fff", .9)); });
+      var d = "M0 " + edge(0).toFixed(1);
+      for (var i = 1; i <= 40; i++) d += " L" + (i / 40 * W).toFixed(1) + " " + edge(i / 40).toFixed(1);
+      k.push(sEl("path", { d: d, fill: "none", stroke: "#fff", "stroke-width": "3", "stroke-linecap": "round", opacity: ".9" }));
+      [[.05, "#2f6b57", 1], [.5, "#3a7d66", .8], [.7, "#2f6b57", 1.1]].forEach(function (a) { k.push(pine(a[0], a[1], a[2] * 1.3)); });
+    }
+    k.forEach(function (e) { svg.appendChild(e); });
+    host.appendChild(svg);
+  }
+  var SEASON_NAMES = ["spring", "summer", "autumn", "winter"];
+  function renderSeasonSet() {
+    var on = seasonOn();
+    Array.prototype.forEach.call($("seasonseg").querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", String((b.getAttribute("data-v") === "on") === on)); });
+  }
+  $("seasonseg").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button"); if (!b) return;
+    lsSet("pp-season", b.getAttribute("data-v") === "on" ? "" : "off");
+    seasonArt(); renderSeasonSet();
+  });
+  seasonArt(); renderSeasonSet();
+  var seaT = 0;
+  window.addEventListener("resize", function () { clearTimeout(seaT); seaT = setTimeout(seasonArt, 200); });
 
   /* ---------- Bus-Rennen ---------- */
   var BZ_GOAL = 10, BZ_REPAIR = 10, BZ_DELTA = { bus: 1, flower: 2, wrong: -10 };

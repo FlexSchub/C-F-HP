@@ -1293,3 +1293,39 @@ li.task.swipeback { transition: transform .2s ease-out, background .2s; }
 @media (prefers-reduced-motion: reduce) { .mabbox { animation: none; } }
 
 .giftb.lateb { color: var(--bad, #b3261e); }
+
+/* Jahreszeiten (Update 120) */
+body:has(#appview:not([hidden]))::before { z-index: -3; }
+body:has(#appview:not([hidden]))::after { z-index: -2; }
+#seasonart { position: absolute; top: 0; left: 0; right: 0; height: 156px; z-index: -1; pointer-events: none; overflow: hidden; }
+#seasonart svg { display: block; }
+body.sec-diary #seasonart { display: none; }
+body:not(:has(#appview:not([hidden]))) #seasonart { display: none; }
+body.season-spring:not(.sec-diary) { --band1: #2f9a80; --band2: #237a66; --sd1: "🌸"; --sd2: "🌼"; }
+body.season-summer:not(.sec-diary) { --band1: #1d8aa6; --band2: #166f88; --sd1: "🌻"; --sd2: "🦋"; }
+body.season-autumn:not(.sec-diary) { --band1: #b4682a; --band2: #8a4a1f; --sd1: "🍁"; --sd2: "🍂"; }
+body.season-winter:not(.sec-diary) { --band1: #3f6797; --band2: #1c3358; --sd1: "❄️"; --sd2: "❄️"; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.season-spring:not(.sec-diary) { --band1: #25705f; --band2: #1a5246; }
+  :root:not([data-theme="light"]) body.season-summer:not(.sec-diary) { --band1: #17657a; --band2: #104b5b; }
+  :root:not([data-theme="light"]) body.season-autumn:not(.sec-diary) { --band1: #7d4a20; --band2: #5a3315; }
+  :root:not([data-theme="light"]) body.season-winter:not(.sec-diary) { --band1: #2f4f78; --band2: #142641; }
+}
+:root[data-theme="dark"] body.season-spring:not(.sec-diary) { --band1: #25705f; --band2: #1a5246; }
+:root[data-theme="dark"] body.season-summer:not(.sec-diary) { --band1: #17657a; --band2: #104b5b; }
+:root[data-theme="dark"] body.season-autumn:not(.sec-diary) { --band1: #7d4a20; --band2: #5a3315; }
+:root[data-theme="dark"] body.season-winter:not(.sec-diary) { --band1: #2f4f78; --band2: #142641; }
+body[class*="season-"] .panel { position: relative; }
+body[class*="season-"] .panel:nth-child(3n+1)::after { content: var(--sd1); position: absolute; right: 12px; top: -9px; font-size: 17px; line-height: 1; pointer-events: none; }
+body[class*="season-"] .panel:nth-child(3n+2)::after { content: var(--sd2); position: absolute; left: 14px; bottom: -8px; font-size: 14px; line-height: 1; pointer-events: none; }
+
+/* Termin ansehen */
+.evvhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.evvhead h2 { margin: 0; font-size: 1.15rem; text-transform: none; letter-spacing: 0; color: var(--ink); overflow-wrap: anywhere; }
+.evtools { display: flex; gap: 4px; flex: none; }
+.evico { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.evico svg { width: 22px; height: 22px; }
+.evico.danger { color: var(--bad); }
+.evfact { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px; font-size: 0.95rem; }
+.evfact .k { color: var(--muted); }
+.evfact .v { overflow-wrap: anywhere; white-space: pre-wrap; }
