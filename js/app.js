@@ -1575,6 +1575,7 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 122, t: ["Finanzen: Oben steht nur noch der Kontostand. Mit dem Stift oben rechts änderst du den Stand, mit dem grünen Plus trägst du eine Ausgabe oder eine Ein-/Auszahlung ein."] },
     { v: 121, t: ["Finanzen: Oben steht jetzt der Kontostand (von Hand gesetzt, die App rechnet Eingänge, Ausgaben und Fixkosten weiter). Dazu ein Sparziel mit Ziel-Kontostand, Prognose und Monatsabschlüssen (Rest oder Überzug vom Budget), zusätzliche Ein- und Auszahlungen, ein Reiter „Statistik“ mit Tortendiagramm und ein Reiter „Fixkosten“ mit regelmäßigen Eingängen, Fixkosten und automatisch erkannten Vorschlägen. Kategorien haben jetzt Symbol, Farbe und Unterkategorien (Statistik, „Kategorien bearbeiten\").", "Kalender: In der Wochenansicht einen Termin gedrückt halten und auf einen anderen Tag oder eine andere Uhrzeit ziehen. Mit „Rückgängig“."] },
     { v: 120, t: ["Neu: Jahreszeiten-Look. Die Kopfzeile bekommt je nach Jahreszeit eine kleine Landschaft, die dem Schwung folgt (Frühling, Sommer, Herbst, Winter), und manche Rahmen sind leicht geschmückt. In den Einstellungen unter „Aussehen“ kannst du es ausschalten.", "Kalender: Tippst du einen Termin an, siehst du erst die Fakten. Oben rechts sind drei Symbole: kopieren, bearbeiten und löschen."] },
     { v: 119, t: ["Putzplan: Wer eine zugeteilte Aufgabe liegen lässt, bekommt Minuspunkte. Ab dem 4. Tag nach Fälligkeit −1 Punkt pro Tag, höchstens −10. Gebucht wird beim Erledigen: Wer sie dann macht, bekommt die normalen Punkte, die zugeteilte Person den Abzug. Nicht bei „egal wer“, „Nach Bedarf“ und wenn ein Bonus angeboten wurde. Im Aufgaben-Eintrag steht ein ⏰-Hinweis."] },
@@ -4401,7 +4402,7 @@
      acct {bal (Cent), date, at}, goal {name, target}, incomes [{id,who,day,amt,name}], extras [{id,date,amt,note,by,at}],
      fixed [{id,name,amt,day,auto}], ignore [Schlüssel] */
   var moneyDoc = {}, moneyExists = false, moneyTab = (function () { var t = lsGet("pp-moneytab"); return t === "stat" || t === "fix" ? t : "budget"; })();
-  var moneyEdit = null;   // "acct" | "extra" | "goal" | "income" | "fixed:<id|new>" | null
+  var moneyMenu = false, moneyEdit = null;   // "acct" | "extra" | "goal" | "income" | "fixed:<id|new>" | null
   function mUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function moneyArr(k, max) { var a = moneyDoc[k]; return Array.isArray(a) ? a.filter(function (x) { return x && typeof x === "object"; }).slice(0, max) : []; }
   function moneySave(patch) {
@@ -4562,16 +4563,17 @@
 
     /* --- Kopf: Kontostand --- */
     var head = h("section", { class: "panel mhead" });
-    if (!est) {
-      head.append(h("h2", null, "Kontostand"), h("p", { class: "fair" }, "Trag einmal den echten Kontostand ein. Danach rechnet die App mit euren Eingängen, Ausgaben und Fixkosten weiter."));
-      if (moneyEdit !== "acct") head.append(h("div", { class: "row" }, mBtn("Kontostand eintragen", function () { moneyEdit = "acct"; renderMoney(); }, "primary")));
-    } else {
-      head.append(h("h2", null, "Kontostand (geschätzt)"),
-        h("div", { class: "mbig" + (est.est < 0 ? " neg" : "") }, eur(est.est)),
-        h("p", { class: "meta" }, "Letzter echter Stand: " + eur(a.bal) + " am " + fmtY(a.date) + " (von Hand eingetragen). Seitdem: Eingänge " + signed(est.parts.inc + est.parts.extra) + ", Ausgaben " + signed(-est.parts.spend) + ", Fixkosten " + signed(-est.parts.fixed) + "."),
-        h("p", { class: "mwarn" }, "Das ist eine Schätzung, nicht live von der Bank. Setz den Stand ab und zu neu."));
-      if (!moneyEdit) head.append(h("div", { class: "row" }, mBtn("Stand ändern", function () { moneyEdit = "acct"; renderMoney(); }), mBtn("+ Buchung", function () { moneyEdit = "extra"; renderMoney(); })));
-    }
+    var pen = h("button", { class: "evico mpen", type: "button", "aria-label": "Kontostand bearbeiten", title: "Kontostand bearbeiten", onclick: function () { moneyMenu = false; moneyEdit = moneyEdit === "acct" ? null : "acct"; renderMoney(); } });
+    pen.innerHTML = EVI.edit;
+    var plus = h("button", { class: "mplus", type: "button", "aria-label": "Neuer Eintrag", "aria-expanded": String(moneyMenu), onclick: function () { moneyEdit = null; moneyMenu = !moneyMenu; renderMoney(); } }, "+");
+    head.append(pen, h("div", { class: "mtop" }, h("div", { class: "mamt" }, h("span", { class: "mlbl" }, "Kontostand"),
+      h("div", { class: "mbig" + (est && est.est < 0 ? " neg" : "") }, est ? eur(est.est) : "–")), plus));
+    if (!est && !moneyEdit) head.append(h("p", { class: "meta" }, "Tippe auf den Stift und trag den echten Stand ein."));
+    if (moneyMenu) head.append(h("div", { class: "mmenu" },
+      mBtn("Ausgabe", function () { moneyMenu = false; moneyTab = "budget"; lsSet("pp-moneytab", "budget"); spendOpen = true; renderSpend(); try { $("spendform").scrollIntoView({ block: "center" }); $("samount").focus(); } catch (x) {} }),
+      mBtn("Einzahlung / Auszahlung", function () { moneyMenu = false; moneyEdit = "extra"; renderMoney(); })));
+    if (moneyEdit === "acct" && est) head.append(h("p", { class: "meta" }, "Letzter echter Stand: " + eur(a.bal) + " am " + fmtY(a.date) + ". Seitdem: Eingänge " + signed(est.parts.inc + est.parts.extra) + ", Ausgaben " + signed(-est.parts.spend) + ", Fixkosten " + signed(-est.parts.fixed) + "."),
+      h("p", { class: "mwarn" }, "Der Stand ist eine Schätzung, nicht live von der Bank. Setz ihn ab und zu auf den echten Wert."));
     if (moneyEdit === "acct") {
       var bi = mInput(a ? toInput(Math.abs(a.bal)) : "", "z. B. 2340,18"); if (a && a.bal < 0) bi.value = "-" + bi.value;
       head.append(moneyForm("Echter Kontostand heute", [mField("Betrag in Euro (Minus mit -)", bi)], function () {
@@ -4739,6 +4741,7 @@
   function applyMoneyTabs() {
     var onB = moneyTab === "budget";
     ["budgetbar", "budgetform", "spendform", "spendopen", "spendlist"].forEach(function (id) { if (!onB) $(id).hidden = true; });
+    $("spendopen").hidden = true;
     if (moneyTab !== "stat") { $("spendstat").hidden = true; $("spendcats").hidden = true; }
     $("moneycats").hidden = moneyTab !== "stat";
   }

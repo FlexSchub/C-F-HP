@@ -1367,3 +1367,13 @@ body[class*="season-"] .panel:nth-child(3n+2)::after { content: var(--sd2); posi
 
 .wg-ev { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .wg-ev.moving { z-index: 30; opacity: 0.9; box-shadow: 0 6px 18px rgba(0,0,0,0.3); cursor: grabbing; outline: 2px solid var(--ink); }
+
+.mhead { position: relative; }
+.mhead .mpen { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; }
+.mhead .mpen svg { width: 18px; height: 18px; }
+.mtop { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-right: 36px; }
+.mamt { min-width: 0; }
+.mlbl { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.mplus { flex: none; width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); font-size: 2rem; line-height: 1; box-shadow: 0 3px 10px rgba(0,0,0,0.25); display: inline-flex; align-items: center; justify-content: center; padding: 0 0 3px; }
+.mplus[aria-expanded="true"] { background: var(--ink); }
+.mmenu { display: flex; flex-wrap: wrap; gap: 8px; }
