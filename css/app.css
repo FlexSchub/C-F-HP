@@ -1329,3 +1329,41 @@ body[class*="season-"] .panel:nth-child(3n+2)::after { content: var(--sd2); posi
 .evfact { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px; font-size: 0.95rem; }
 .evfact .k { color: var(--muted); }
 .evfact .v { overflow-wrap: anywhere; white-space: pre-wrap; }
+
+/* Konto, Sparziel, Fixkosten (Update 121) */
+#moneytabs { align-self: flex-start; }
+.mhead .mbig { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mhead .mbig.neg, .neg { color: var(--bad); }
+.pos { color: var(--ok, #17695a); }
+.mwarn { font-size: 0.82rem; background: #fff6dc; color: #6b5200; border-radius: 10px; padding: 6px 10px; margin: 0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mwarn { background: #3a3317; color: #e8d9a0; } }
+:root[data-theme="dark"] .mwarn { background: #3a3317; color: #e8d9a0; }
+.mform { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.mform h3 { margin: 0; font-size: 1rem; }
+.mlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.mlist li { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); font-size: 0.92rem; }
+.mlist li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mlist li small { display: block; color: var(--muted); font-size: 0.78rem; }
+.mlist li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mlist .x { min-width: 36px; min-height: 36px; }
+.mrow { display: flex; justify-content: space-between; padding: 4px 0; }
+.mrow.tot { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; font-weight: 600; }
+.mclose > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; font-weight: 600; }
+.msug { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 0.92rem; }
+.piewrap { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.piesvg svg { display: block; }
+.pieleg { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; }
+.pieleg li { display: grid; grid-template-columns: 14px 1fr auto 3.8em; gap: 8px; align-items: center; }
+.pieleg .sw { width: 12px; height: 12px; border-radius: 3px; display: block; }
+.pieleg .lp { color: var(--muted); text-align: right; font-size: 0.8rem; }
+.pieleg li b { font-variant-numeric: tabular-nums; }
+
+.msub { padding-left: 1.4em; }
+.cpicks { display: flex; flex-wrap: wrap; gap: 6px; }
+.cpick { min-width: 40px; min-height: 40px; border-radius: 10px; border: 2px solid var(--line); background: var(--surface); font-size: 1.15rem; padding: 0; }
+.cpick[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--surface) inset; }
+.ccol { border-radius: 50%; }
+.mlist .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
+
+.wg-ev { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.wg-ev.moving { z-index: 30; opacity: 0.9; box-shadow: 0 6px 18px rgba(0,0,0,0.3); cursor: grabbing; outline: 2px solid var(--ink); }

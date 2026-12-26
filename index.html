@@ -9,11 +9,11 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; font-src 'self'; connect-src https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Putzplan F &amp; C</title>
 <meta name="theme-color" content="#14614F">
-<script src="js/theme.js?v=120"></script>
+<script src="js/theme.js?v=121"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css?v=120">
+<link rel="stylesheet" href="css/app.css?v=121">
 </head>
 <body>
 <p class="note" id="bootmsg">Wird geladen …</p>
@@ -477,6 +477,13 @@
   <section class="col" id="spendview" hidden>
     <p class="headline" id="spendhead" aria-live="polite">Finanzen werden geladen …</p>
     <div id="spendbanner"></div>
+    <div class="col" id="moneyhead"></div>
+    <div class="seg" id="moneytabs" role="group" aria-label="Finanzen-Bereiche" hidden>
+      <button type="button" data-v="budget" aria-pressed="true">Budget</button>
+      <button type="button" data-v="stat" aria-pressed="false">Statistik</button>
+      <button type="button" data-v="fix" aria-pressed="false">Fixkosten</button>
+    </div>
+    <div class="col" id="moneyfix"></div>
     <div class="panel budcard" id="budgetbar" hidden>
       <div class="budnav">
         <button class="navbtn" type="button" id="budprev" aria-label="Vorheriges Budget">‹</button>
@@ -562,7 +569,10 @@
       <div class="row"><button class="primary" type="submit">Ausgabe hinzufügen</button><button class="linkbtn" type="button" id="spendclose">Abbrechen</button></div>
     </form>
 
+    <div class="col" id="moneygoal"></div>
+    <div class="col" id="moneyextra"></div>
     <div class="col" id="spendcats"></div>
+    <div class="col" id="moneycats"></div>
     <div class="col" id="spendlist"></div>
     <div class="col" id="spendstat"></div>
   </section>
@@ -640,9 +650,9 @@
 
 <div class="toast" id="toast" hidden><div class="toast-in"><span id="toasttext"></span><button type="button" id="toastbtn" hidden></button></div></div>
 
-<script src="js/vendor/supabase.js?v=120"></script>
+<script src="js/vendor/supabase.js?v=121"></script>
 <script src="js/config.js"></script>
-<script src="js/store-supabase.js?v=120"></script>
-<script src="js/app.js?v=120"></script>
+<script src="js/store-supabase.js?v=121"></script>
+<script src="js/app.js?v=121"></script>
 </body>
 </html>
