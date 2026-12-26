@@ -1377,3 +1377,13 @@ body[class*="season-"] .panel:nth-child(3n+2)::after { content: var(--sd2); posi
 .mplus { flex: none; width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); font-size: 2rem; line-height: 1; box-shadow: 0 3px 10px rgba(0,0,0,0.25); display: inline-flex; align-items: center; justify-content: center; padding: 0 0 3px; }
 .mplus[aria-expanded="true"] { background: var(--ink); }
 .mmenu { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.goalcard { position: relative; border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.goalcard .gpen { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; }
+.goalcard .gpen svg { width: 18px; height: 18px; }
+.gname { font-weight: 700; padding-right: 40px; }
+.mformli { display: block; padding: 8px 0 !important; }
+.mformli .mform { width: 100%; }
+
+.xedit { border: 0; background: transparent; color: var(--muted); min-width: 36px; min-height: 36px; border-radius: 50%; font-size: 1.1rem; line-height: 1; }
+.xedit:hover { color: var(--ink); }

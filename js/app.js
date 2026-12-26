@@ -1575,6 +1575,7 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 123, t: ["Sparziele neu: Am Ende jedes Budget-Zeitraums wird verteilt, was von euren Einzahlungen übrig bleibt (Eingänge − Fixkosten − Ausgaben). Mehrere Ziele mit eigenem Prozent-Anteil, eins kann Priorität haben und wird zuerst gefüllt. Zu viel ausgegeben? Dann wird es abgezogen. Einzahlen und Auszahlen pro Ziel geht auch von Hand.", "Statistik: „Kategorien bearbeiten“ öffnet das Bearbeitungsfeld direkt unter der gewählten Kategorie."] },
     { v: 122, t: ["Finanzen: Oben steht nur noch der Kontostand. Mit dem Stift oben rechts änderst du den Stand, mit dem grünen Plus trägst du eine Ausgabe oder eine Ein-/Auszahlung ein."] },
     { v: 121, t: ["Finanzen: Oben steht jetzt der Kontostand (von Hand gesetzt, die App rechnet Eingänge, Ausgaben und Fixkosten weiter). Dazu ein Sparziel mit Ziel-Kontostand, Prognose und Monatsabschlüssen (Rest oder Überzug vom Budget), zusätzliche Ein- und Auszahlungen, ein Reiter „Statistik“ mit Tortendiagramm und ein Reiter „Fixkosten“ mit regelmäßigen Eingängen, Fixkosten und automatisch erkannten Vorschlägen. Kategorien haben jetzt Symbol, Farbe und Unterkategorien (Statistik, „Kategorien bearbeiten\").", "Kalender: In der Wochenansicht einen Termin gedrückt halten und auf einen anderen Tag oder eine andere Uhrzeit ziehen. Mit „Rückgängig“."] },
     { v: 120, t: ["Neu: Jahreszeiten-Look. Die Kopfzeile bekommt je nach Jahreszeit eine kleine Landschaft, die dem Schwung folgt (Frühling, Sommer, Herbst, Winter), und manche Rahmen sind leicht geschmückt. In den Einstellungen unter „Aussehen“ kannst du es ausschalten.", "Kalender: Tippst du einen Termin an, siehst du erst die Fakten. Oben rechts sind drei Symbole: kopieren, bearbeiten und löschen."] },
@@ -4512,19 +4513,7 @@
     var det = h("details", { class: "panel mclose" }, h("summary", null, "Kategorien bearbeiten"));
     det.open = catOpen || !!catEdit; det.addEventListener("toggle", function () { catOpen = det.open; });
     det.append(h("p", { class: "meta" }, "Jede Kategorie bekommt ein Symbol und eine Farbe. Unterkategorien gehören zu einer Hauptkategorie und werden im Diagramm zusammengefasst."));
-    var ul = h("ul", { class: "mlist" });
-    tops.forEach(function (t) {
-      [t].concat(infos.filter(function (i) { return i.p && mNorm(i.p) === mNorm(t.name); })).forEach(function (i, n) {
-        var sw = h("span", { class: "sw" }); sw.style.background = i.c;
-        ul.append(h("li", { class: n ? "msub" : "" }, h("span", null, sw, " " + i.e + " " + i.name), h("button", { class: "x", type: "button", "aria-label": i.name + " bearbeiten", onclick: function () { catEdit = i.name; renderMoney(); } }, "✎")));
-      });
-    });
-    infos.filter(function (i) { return i.p && !tops.some(function (t) { return mNorm(t.name) === mNorm(i.p); }); }).forEach(function (i) {
-      ul.append(h("li", null, h("span", null, i.e + " " + i.name), h("button", { class: "x", type: "button", "aria-label": i.name + " bearbeiten", onclick: function () { catEdit = i.name; renderMoney(); } }, "✎")));
-    });
-    det.append(ul);
-    if (catEdit) {
-      var isNew = catEdit === "__new", cur = isNew ? { name: "", e: "🏷️", c: CAT_COLORS[0], p: "" } : catInfo(catEdit);
+    function catForm(isNew, cur) {
       var st = { e: cur.e, c: cur.c };
       var nm = mInput(cur.name, "z. B. Café", "text"); if (!isNew) nm.disabled = true;
       var em = mInput(st.e, "", "text"); em.maxLength = 4;
@@ -4539,17 +4528,140 @@
       var hasKids = !isNew && infos.some(function (i) { return i.p && mNorm(i.p) === mNorm(cur.name); });
       tops.forEach(function (t) { if (mNorm(t.name) !== mNorm(cur.name)) par.append(h("option", { value: t.name }, "Unterkategorie von: " + t.name)); });
       par.value = cur.p || ""; if (hasKids) par.disabled = true;
-      det.append(moneyForm(isNew ? "Neue Kategorie" : "Kategorie: " + cur.name, [mField("Name", nm), mField("Symbol (eigenes eintippen oder wählen)", em), picks, h("span", { class: "meta" }, "Farbe"), cols, mField("Einordnung", par)], function () {
+      return moneyForm(isNew ? "Neue Kategorie" : "Kategorie: " + cur.name, [mField("Name", nm), mField("Symbol (eigenes eintippen oder wählen)", em), picks, h("span", { class: "meta" }, "Farbe"), cols, mField("Einordnung", par)], function () {
         var name = String(nm.value).trim().slice(0, 30);
         if (!name) { toast("Bitte einen Namen eingeben."); return; }
         if (isNew && names.some(function (x) { return mNorm(x) === mNorm(name); })) { toast("Diese Kategorie gibt es schon."); return; }
         var rec = { n: name, e: (String(em.value).trim() || st.e).slice(0, 8), c: st.c };
         if (par.value) rec.p = par.value;
-        var list = catDefs.filter(function (x) { return mNorm(x.n) !== mNorm(name); }).concat([rec]);
-        catSave(list).then(renderMoney);
-      }, !isNew && catDefs.some(function (x) { return mNorm(x.n) === mNorm(cur.name); }) ? mBtn("Auf Standard zurücksetzen", function () { catSave(catDefs.filter(function (x) { return mNorm(x.n) !== mNorm(cur.name); })).then(renderMoney); }, "linkbtn danger") : null));
-    } else det.append(h("div", { class: "row" }, mBtn("+ Kategorie", function () { catEdit = "__new"; renderMoney(); })));
+        catSave(catDefs.filter(function (x) { return mNorm(x.n) !== mNorm(name); }).concat([rec])).then(renderMoney);
+      }, !isNew && catDefs.some(function (x) { return mNorm(x.n) === mNorm(cur.name); }) ? mBtn("Auf Standard zurücksetzen", function () { catSave(catDefs.filter(function (x) { return mNorm(x.n) !== mNorm(cur.name); })).then(renderMoney); }, "linkbtn danger") : null);
+    }
+    var ul = h("ul", { class: "mlist" }), formLi = null;
+    function row(i, sub) {
+      var sw = h("span", { class: "sw" }); sw.style.background = i.c;
+      var open = catEdit && catEdit !== "__new" && mNorm(catEdit) === mNorm(i.name);
+      ul.append(h("li", { class: sub ? "msub" : "" }, h("span", null, sw, " " + i.e + " " + i.name), h("button", { class: "xedit", type: "button", "aria-label": i.name + " bearbeiten", "aria-expanded": String(!!open), onclick: function () { catEdit = open ? null : i.name; renderMoney(); } }, "✎")));
+      if (open) { formLi = h("li", { class: "mformli" }, catForm(false, i)); ul.append(formLi); }
+    }
+    tops.forEach(function (t) {
+      row(t, false);
+      infos.filter(function (i) { return i.p && mNorm(i.p) === mNorm(t.name); }).forEach(function (i) { row(i, true); });
+    });
+    infos.filter(function (i) { return i.p && !tops.some(function (t) { return mNorm(t.name) === mNorm(i.p); }); }).forEach(function (i) { row(i, true); });
+    det.append(ul);
+    if (catEdit === "__new") det.append(catForm(true, { name: "", e: "🏷️", c: CAT_COLORS[0], p: "" }));
+    else det.append(h("div", { class: "row" }, mBtn("+ Kategorie", function () { catEdit = "__new"; renderMoney(); })));
     box.append(det);
+    if (formLi) { try { formLi.scrollIntoView({ block: "nearest" }); } catch (x) {} }
+  }
+
+  /* ---------- Sparziele (plan/_goals): Monatsüberschuss wird auf die Ziele verteilt ----------
+     Überschuss eines abgelaufenen Budget-Zeitraums = Eingänge − Fixkosten − Budget-Ausgaben (+/− Zusatzbuchungen).
+     Plus: erst das Prioritäts-Ziel bis es voll ist, der Rest nach Prozent. Minus: von den anderen Zielen nach Prozent, den Rest vom Prioritäts-Ziel. */
+  var goalsDoc = [], goalEdit = null, goalMove = null;
+  function goalsList() { return goalsDoc.filter(function (g) { return g && typeof g.id === "string" && Number(g.target) > 0; }).slice(0, 6); }
+  function goalsSave(list) { goalEdit = null; goalMove = null; goalsDoc = list; return db.doc("plan/_goals").set({ list: list, at: Date.now() }).catch(writeFail); }
+  function periodResult(b, upTo) {
+    var end = upTo && upTo < b.end ? upTo : b.end, before = dnToStr(dn(b.start) - 1), inc = 0, ext = 0, fixed = 0;
+    moneyArr("incomes", 10).forEach(function (i) { inc += monthDates(i.day, before, end).length * (Number(i.amt) || 0); });
+    moneyArr("extras", 100).forEach(function (e) { if (e.date >= b.start && e.date <= end) ext += Number(e.amt) || 0; });
+    moneyArr("fixed", 30).forEach(function (f) {
+      var amt = fixedAmt(f).amt, k = mNorm(f.name);
+      monthDates(f.day, before, end).forEach(function (d) {
+        var ym = d.slice(0, 7);
+        if (!spends.some(function (x) { return x.date && x.date.slice(0, 7) === ym && k && spendText(x).indexOf(k) >= 0; })) fixed += amt;
+      });
+    });
+    var spent = spends.filter(function (x) { return x.budget === b.id; }).reduce(function (a, x) { return a + (x.amount || 0); }, 0);
+    return { inc: inc, ext: ext, fixed: fixed, spent: spent, R: inc + ext - fixed - spent };
+  }
+  function calcGoals() {
+    var gl = goalsList(), pots = {}, hist = [], hasInc = moneyArr("incomes", 10).length > 0;
+    gl.forEach(function (g) { pots[g.id] = Math.round(Number(g.start) || 0) + (Array.isArray(g.moves) ? g.moves : []).reduce(function (a, m) { return a + (Number(m.a) || 0); }, 0); });
+    if (hasInc) closedBudgets().slice().reverse().forEach(function (c) {
+      var parts = gl.filter(function (g) { return c.b.start >= (g.from || "0000-00-00"); });
+      if (!parts.length) return;
+      var pr = periodResult(c.b), R = pr.R, d = {};
+      parts.forEach(function (g) { d[g.id] = 0; });
+      var prio = parts.filter(function (g) { return g.prio; })[0] || null, others = parts.filter(function (g) { return !g.prio; });
+      if (R >= 0) {
+        var rem = R;
+        if (prio) { var t = Math.max(0, Math.min(rem, Math.round(prio.target) - pots[prio.id])); d[prio.id] += t; pots[prio.id] += t; rem -= t; }
+        others.forEach(function (g) { var add = Math.min(Math.round(rem * (Number(g.pct) || 0) / 100), Math.max(0, Math.round(g.target) - pots[g.id])); d[g.id] += add; pots[g.id] += add; });
+      } else {
+        var def = -R, taken = 0;
+        others.forEach(function (g) { var sub = Math.min(pots[g.id], Math.round(def * (Number(g.pct) || 0) / 100)); d[g.id] -= sub; pots[g.id] -= sub; taken += Math.round(def * (Number(g.pct) || 0) / 100); });
+        if (prio && def - taken > 0) { var sb = Math.min(pots[prio.id], def - taken); d[prio.id] -= sb; pots[prio.id] -= sb; }
+      }
+      hist.push({ b: c.b, R: R, d: d });
+    });
+    return { pots: pots, hist: hist, hasInc: hasInc };
+  }
+  function renderGoals() {
+    var wrap = h("section", { class: "panel mgoal" }, h("h2", null, "Sparziele")), gl = goalsList(), cg = calcGoals();
+    if (!gl.length) wrap.append(h("p", { class: "fair" }, "Legt Ziele an, zum Beispiel Urlaub. Am Ende jedes Budget-Zeitraums wird verteilt, was von euren Einzahlungen übrig bleibt. Wird zu viel ausgegeben, wird es abgezogen."));
+    else if (!cg.hasInc) wrap.append(h("p", { class: "mwarn" }, "Trag unter „Fixkosten“ die regelmäßigen Eingänge ein (zum Beispiel F am 25., C am 28.). Erst dann kann der Überschuss berechnet werden."));
+    var recent = cg.hist.slice(-3).map(function (x) { return x.R; }), avg = recent.length ? recent.reduce(function (a, v) { return a + v; }, 0) / recent.length : 0;
+    gl.forEach(function (g) {
+      var pot = cg.pots[g.id], tgt = Math.round(g.target), prog = Math.max(0, Math.min(100, pot / tgt * 100)), left = tgt - pot;
+      var card = h("div", { class: "goalcard" }), pen = h("button", { class: "evico gpen", type: "button", "aria-label": g.name + " bearbeiten", onclick: function () { goalMove = null; goalEdit = goalEdit === g.id ? null : g.id; renderMoney(); } });
+      pen.innerHTML = EVI.edit;
+      var bar = h("div", { class: "pbar" }, (function () { var sp = h("span"); sp.style.width = prog + "%"; return sp; })());
+      card.append(pen, h("div", { class: "gname" }, (g.prio ? "⭐ " : "🎯 ") + (g.name || "Sparziel")), h("div", { class: "pwrap" }, bar),
+        h("p", { class: "fair" }, left <= 0 ? "Ziel erreicht! 🎉 " + eur(pot) + " von " + eur(tgt) : eur(pot) + " von " + eur(tgt) + " (" + pct(prog) + "). Noch " + eur(left) + "."));
+      var share = g.prio ? avg : avg * (Number(g.pct) || 0) / 100;
+      var meta = g.prio ? "Priorität: wird zuerst gefüllt" : "Anteil: " + (Number(g.pct) || 0) + " % vom Überschuss";
+      if (left > 0 && cg.hasInc && share > 0) { var mo = Math.ceil(left / share); meta += " · bei etwa " + eur(Math.round(share)) + " im Monat in ca. " + mo + (mo === 1 ? " Monat" : " Monaten"); }
+      card.append(h("p", { class: "meta" }, meta));
+      if (goalEdit === g.id) card.append(goalForm(g));
+      else if (goalMove === g.id) card.append(moveForm(g));
+      else card.append(h("div", { class: "row" }, mBtn("Einzahlen / Auszahlen", function () { goalEdit = null; goalMove = g.id; renderMoney(); })));
+      wrap.append(card);
+    });
+    if (goalEdit === "new") wrap.append(goalForm(null));
+    else if (gl.length < 6) wrap.append(h("div", { class: "row" }, mBtn("+ Sparziel", function () { goalMove = null; goalEdit = "new"; renderMoney(); }, gl.length ? "linkbtn" : "primary")));
+    /* Zwischenstand des laufenden Zeitraums */
+    var cur = resolveBudget(), t0 = todayStr();
+    if (gl.length && cg.hasInc && cur && cur.start <= t0 && t0 <= cur.end) {
+      var pr = periodResult(cur, t0);
+      wrap.append(h("p", { class: "meta" }, "Läuft gerade (bis " + fmtY(cur.end) + "): bisher " + signed(pr.R) + " von den Eingängen übrig. Verteilt wird am Ende des Zeitraums."));
+    }
+    if (cg.hist.length) {
+      var ul = h("ul", { class: "mlist" });
+      cg.hist.slice(-6).reverse().forEach(function (x) {
+        var txt = gl.filter(function (g) { return x.d[g.id]; }).map(function (g) { return g.name + " " + signed(x.d[g.id]); }).join(", ");
+        ul.append(h("li", null, h("span", null, budgetLabel(x.b), h("small", null, txt || "nichts verteilt")), h("b", { class: x.R < 0 ? "neg" : "pos" }, signed(x.R))));
+      });
+      wrap.append(h("details", { class: "mclose" }, h("summary", null, "Monatsabschlüsse (übrig von den Eingängen)"), ul,
+        h("p", { class: "meta" }, "Übrig = Eingänge − Fixkosten − Budget-Ausgaben (plus Zusatzbuchungen).")));
+    }
+    return wrap;
+  }
+  function goalForm(g) {
+    var nm = mInput(g ? g.name : "", "z. B. Urlaub", "text"), tg = mInput(g ? toInput(g.target) : "", "z. B. 1000"), st = mInput(g && g.start ? toInput(g.start) : "", "z. B. 0"), pc = mInput(g ? String(g.pct || 0) : "50", "z. B. 50", "numeric");
+    var pr = h("input", { type: "checkbox" }); pr.checked = !!(g && g.prio);
+    var list = goalsList();
+    return moneyForm(g ? "Sparziel bearbeiten" : "Neues Sparziel", [mField("Name", nm), mField("Zielbetrag in Euro", tg), mField("Schon gespart (Startbetrag, optional)", st), mField("Anteil vom Überschuss in % (0–100)", pc),
+      h("label", { class: "chk" }, pr, " Priorität: wird zuerst gefüllt, bevor die anderen etwas bekommen")], function () {
+      var t = parseEuro(tg.value), sv = String(st.value).trim() ? parseEuro(st.value) : 0, pp = Math.round(Number(String(pc.value).replace(",", ".")));
+      if (t === null || sv === null || !(pp >= 0 && pp <= 100)) { toast("Bitte Zielbetrag, Startbetrag und einen Anteil von 0 bis 100 eingeben."); return; }
+      var rec = { id: g ? g.id : mUid(), name: String(nm.value).trim().slice(0, 30), target: t, start: sv, pct: pp, prio: pr.checked, from: g ? g.from : todayStr(), moves: g && Array.isArray(g.moves) ? g.moves : [] };
+      var next = (g ? list.map(function (x) { return x.id === g.id ? rec : x; }) : list.concat([rec])).map(function (x) { return rec.prio && x.id !== rec.id ? Object.assign({}, x, { prio: false }) : x; });
+      var sum = next.filter(function (x) { return !x.prio; }).reduce(function (a, x) { return a + (Number(x.pct) || 0); }, 0);
+      if (sum > 100) { toast("Die Anteile ergeben zusammen " + sum + " %. Mehr als 100 % geht nicht."); return; }
+      goalsSave(next).then(renderMoney);
+    }, g ? mBtn("Ziel löschen", function () { goalsSave(list.filter(function (x) { return x.id !== g.id; })).then(renderMoney); }, "linkbtn danger") : null);
+  }
+  function moveForm(g) {
+    var kind = h("select", null, h("option", { value: "in" }, "Einzahlen"), h("option", { value: "out" }, "Auszahlen")), am = mInput("", "z. B. 100"), nt = mInput("", "Wofür (optional)", "text");
+    var mv = Array.isArray(g.moves) ? g.moves : [];
+    var f = moneyForm("Einzahlen / Auszahlen: " + g.name, [mField("Art", kind), mField("Betrag in Euro", am), mField("Notiz", nt)], function () {
+      var v = parseEuro(am.value); if (v === null) { toast("Bitte einen Betrag eingeben."); return; }
+      var rec = Object.assign({}, g, { moves: mv.concat([{ d: todayStr(), a: kind.value === "out" ? -v : v, n: String(nt.value).trim().slice(0, 30) }]).slice(-15) });
+      goalsSave(goalsList().map(function (x) { return x.id === g.id ? rec : x; })).then(renderMoney);
+    });
+    return f;
   }
   function renderMoney() {
     if (!$("moneyhead")) return;
@@ -4594,42 +4706,7 @@
     }
     box.append(head);
 
-    /* --- Sparziel --- */
-    var g = moneyDoc.goal, gp = h("section", { class: "panel mgoal" });
-    var gt = g && Number(g.target) > 0 ? Number(g.target) : 0;
-    gp.append(h("h2", null, g && g.name ? "Sparziel: " + g.name : "Sparziel"));
-    if (!gt) gp.append(h("p", { class: "fair" }, "Legt einen Ziel-Kontostand fest, zum Beispiel für den Urlaub. Der Rest eures Budgets am Monatsende bringt euch dem Ziel näher."));
-    else if (!est) gp.append(h("p", { class: "fair" }, "Ziel: " + eur(gt) + ". Trag oben den Kontostand ein, dann seht ihr den Fortschritt."));
-    else {
-      var prog = Math.max(0, Math.min(100, est.est / gt * 100)), left = gt - est.est;
-      gp.append(h("div", { class: "pwrap" }, h("div", { class: "pbar" + (left <= 0 ? "" : ""), role: "img", "aria-label": pct(prog) + " vom Ziel erreicht" }, (function () { var sp = h("span"); sp.style.width = prog + "%"; return sp; })())),
-        h("p", { class: "fair" }, left <= 0 ? "Ziel erreicht! 🎉 (" + eur(est.est) + " von " + eur(gt) + ")" : eur(est.est) + " von " + eur(gt) + " (" + pct(prog) + "). Noch " + eur(left) + "."));
-      /* Prognose: Eingänge − Fixkosten − typische Budget-Ausgaben */
-      var cl = closedBudgets().slice(0, 3), typical = cl.length ? Math.round(cl.reduce(function (x, c) { return x + (c.b.amount - c.rest); }, 0) / cl.length) : (resolveBudget() ? resolveBudget().amount : 0);
-      var plus = monthlyIncome() - monthlyFixed() - typical;
-      if (left > 0) {
-        if (monthlyIncome() <= 0) gp.append(h("p", { class: "meta" }, "Für eine Prognose trag unter „Fixkosten“ die regelmäßigen Eingänge ein."));
-        else if (plus <= 0) gp.append(h("p", { class: "meta" }, "Im Moment bleibt pro Monat nichts übrig (" + signed(plus) + "). So wird das Ziel nicht erreicht."));
-        else { var mo = Math.ceil(left / plus), ed2 = new Date(); ed2.setMonth(ed2.getMonth() + mo); gp.append(h("p", { class: "meta" }, "Bei etwa " + eur(plus) + " Plus im Monat (Eingänge − Fixkosten − typische Ausgaben) seid ihr in ca. " + mo + (mo === 1 ? " Monat" : " Monaten") + " dort (" + MONTHS[ed2.getMonth()] + " " + ed2.getFullYear() + ").")); }
-      }
-    }
-    if (moneyEdit === "goal") {
-      var gn = mInput(g ? g.name : "", "z. B. Urlaub", "text"), gtI = mInput(gt ? toInput(gt) : "", "z. B. 5000");
-      gp.append(moneyForm("Sparziel", [mField("Name (optional)", gn), mField("Ziel-Kontostand in Euro", gtI)], function () {
-        var v = parseEuro(gtI.value); if (v === null) { toast("Bitte einen Zielbetrag eingeben, z. B. 5000"); return; }
-        moneyEdit = null; moneySave({ goal: { name: String(gn.value).trim().slice(0, 40), target: v } }).then(renderMoney);
-      }, gt ? mBtn("Ziel entfernen", function () { moneyEdit = null; moneySave({ goal: null }).then(renderMoney); }, "linkbtn danger") : null));
-    } else gp.append(h("div", { class: "row" }, mBtn(gt ? "Ziel ändern" : "Sparziel anlegen", function () { moneyEdit = "goal"; renderMoney(); }, gt ? "linkbtn" : "primary")));
-    /* Monatsabschlüsse */
-    var cl2 = closedBudgets().slice(0, 6);
-    if (cl2.length) {
-      var ul = h("ul", { class: "mlist" });
-      cl2.forEach(function (c) { ul.append(h("li", null, h("span", null, budgetLabel(c.b)), h("b", { class: c.rest < 0 ? "neg" : "pos" }, signed(c.rest)))); });
-      var det = h("details", { class: "mclose" }, h("summary", null, "Monatsabschlüsse (Rest / Überzug)"), ul,
-        h("p", { class: "meta" }, "Was vom Budget übrig bleibt, bleibt auf dem Konto und bringt euch dem Ziel näher. Wird das Budget überzogen, fehlt es dort."));
-      gp.append(det);
-    }
-    goal.append(gp);
+    goal.append(renderGoals());
 
     /* --- Zusatzbuchungen --- */
     var ex = moneyArr("extras", 100);
@@ -4706,7 +4783,7 @@
       var r = fixedAmt(f), up = r.est && Number(f.amt) > 0 && r.last[0] > Number(f.amt) * 1.1;
       fl.append(h("li", { class: "mfix" }, h("span", null, f.name + " · am " + f.day + ".", h("small", null, r.est ? "ca. aus den letzten Ausgaben (" + r.last.map(function (v) { return eur(v); }).join(", ") + ")" + (up ? " · ⚠️ teurer geworden" : "") : "fester Betrag")),
         h("b", { class: "neg" }, (r.est ? "ca. " : "") + eur(r.amt)),
-        h("button", { class: "x", type: "button", "aria-label": f.name + " bearbeiten", onclick: function () { moneyEdit = "fixed:" + f.id; renderMoney(); } }, "✎")));
+        h("button", { class: "xedit", type: "button", "aria-label": f.name + " bearbeiten", onclick: function () { moneyEdit = "fixed:" + f.id; renderMoney(); } }, "✎")));
     });
     if (fx.length) fp.append(fl);
     var m = /^fixed:(.+)$/.exec(moneyEdit || "");
@@ -5919,6 +5996,8 @@
       advFrames = ad0 && ad0.frames && typeof ad0.frames === "object" ? ad0.frames : {};
       var cd2 = m._cats; delete m._cats;
       catDefs = cd2 && Array.isArray(cd2.list) ? cd2.list.filter(function (c) { return c && typeof c.n === "string"; }).slice(0, 60) : [];
+      var gd = m._goals; delete m._goals;
+      goalsDoc = gd && Array.isArray(gd.list) ? gd.list.filter(function (x) { return x && typeof x === "object"; }).slice(0, 6) : [];
       var md = m._money; delete m._money;
       moneyExists = !!md; moneyDoc = md ? Object.assign({}, md) : {};
       var rd = m._rules; delete m._rules;
