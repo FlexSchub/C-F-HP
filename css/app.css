@@ -1127,7 +1127,7 @@ button.giftb { font-family: inherit; cursor: pointer; }
 .advtitle small { display: block; font-weight: 400; font-size: 14px; opacity: .9; margin-top: 6px; padding: 0 20px; }
 .flame { transform-box: fill-box; transform-origin: 50% 100%; animation: advflick 1.4s ease-in-out infinite; }
 @keyframes advflick { 0%, 100% { transform: scale(1, 1) rotate(-1deg); } 30% { transform: scale(.92, 1.08) rotate(2deg); } 60% { transform: scale(1.05, .94) rotate(-2deg); } }
-.advgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.advgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .advtile { position: relative; aspect-ratio: 1; border-radius: 12px; border: 1px solid var(--line, #dfe7e5); background: transparent; color: inherit; font-weight: 700; font-size: 15px; font-family: inherit; }
 .advtile.has { background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: var(--accent); }
 .advtile.sel { outline: 2px solid var(--accent); outline-offset: 1px; }

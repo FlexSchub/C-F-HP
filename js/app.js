@@ -536,10 +536,11 @@
   function advFrameOf(y, d) { var f = advFrames[y + "/" + d]; return ADV_FRAMES.some(function (x) { return x[0] === f; }) ? f : "holz"; }
   function advYear() { return Number(todayStr().slice(0, 4)); }
   function advToday() { var t = todayStr(); return { y: Number(t.slice(0, 4)), m: Number(t.slice(5, 7)), d: Number(t.slice(8, 10)) }; }
-  function advActive() { return advToday().m === 12 && lsGet("pp-adv-off") !== "1"; }
+  var ADV_N = 25;   // Türen (ab 2027: 25)
+  function advActive() { var t = advToday(); return t.m === 12 && t.d <= ADV_N && lsGet("pp-adv-off") !== "1"; }
   function advEY() { return advEditYear || advYear(); }
   function advHaveE() { return advEY() === advYear() ? advHave : advEditHave; }
-  function advDayNow() { return Math.min(24, advToday().d); }
+  function advDayNow() { return Math.min(ADV_N, advToday().d); }
   function advSeenGet() { try { var a = JSON.parse(lsGet("pp-adv-" + advYear()) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   function advSeenAdd(day) { var a = advSeenGet(); if (a.indexOf(day) < 0) { a.push(day); lsSet("pp-adv-" + advYear(), JSON.stringify(a)); } }
   /* Kerzen: 4 Adventssonntage (der 4. ist der letzte Sonntag bis einschließlich 24.12.) */
@@ -600,7 +601,7 @@
       var by = {}, have = {}, fl = {};
       list.forEach(function (f) {
         var m = /^(\d{1,2})(?:-([0-9a-z]+))?\.jpg$/.exec(f.name || "");
-        if (m && +m[1] >= 1 && +m[1] <= 24) (by[+m[1]] = by[+m[1]] || []).push({ name: f.name, ts: m[2] ? parseInt(m[2], 36) : 0 });
+        if (m && +m[1] >= 1 && +m[1] <= ADV_N) (by[+m[1]] = by[+m[1]] || []).push({ name: f.name, ts: m[2] ? parseInt(m[2], 36) : 0 });
       });
       Object.keys(by).forEach(function (d) {
         by[d].sort(function (a, b) { return b.ts - a.ts; });
@@ -629,7 +630,7 @@
   function checkAdv() {
     if (advOpen || mailOpen || !advActive() || !advListed || document.getElementById("newsbox") || $("appview").hidden) return;
     var d = advToday().d;
-    if (d > 24 || !advHave[d] || advSeenGet().indexOf(d) >= 0) return;
+    if (d > ADV_N || !advHave[d] || advSeenGet().indexOf(d) >= 0) return;
     advShow("day", d);
   }
   function checkPost() { checkAdv(); checkMail(); }
@@ -683,8 +684,8 @@
       wrap2.append(advWreath(340, 170, 170, 134, 110, 34, 15, { bow: 1.25 }));
       var ring = h("div", { class: "advring" });
       var seen = advSeenGet(), today = advToday().d;
-      for (var d = 1; d <= 24; d++) (function (d) {
-        var ang = (d - 1) / 24 * 2 * Math.PI - Math.PI / 2;
+      for (var d = 1; d <= ADV_N; d++) (function (d) {
+        var ang = (d - 1) / ADV_N * 2 * Math.PI - Math.PI / 2;
         var locked = d > today;
         var cls = "advtok " + (locked ? "lock" : d === today ? "today" : seen.indexOf(d) >= 0 ? "seen" : "fresh");
         var t = h("button", { class: cls, type: "button", "aria-label": locked ? d + ". Tür, noch verschlossen" : d + ". Tür öffnen", onclick: function () {
@@ -748,7 +749,7 @@
     $("advyear").textContent = String(ey);
     $("advyprev").disabled = ey <= cy - 1; $("advynext").disabled = ey >= cy + 1;
     $("advwipe").textContent = advWipe ? "Wirklich alle Fotos " + ey + " entfernen?" : "Alle Fotos dieses Jahres entfernen";
-    for (var d = 1; d <= 24; d++) (function (d) {
+    for (var d = 1; d <= ADV_N; d++) (function (d) {
       g.append(h("button", { class: "advtile" + (HV[d] ? " has" : "") + (advSel === d ? " sel" : ""), type: "button", "aria-label": d + ". Tür" + (HV[d] ? ", Foto vorhanden" : ", noch kein Foto"), onclick: function () { advSel = advSel === d ? 0 : d; advDrawGrid(); } }, String(d), HV[d] ? h("i", null, "✓") : null));
     })(d);
     var pn = $("advpanel"); pn.hidden = !advSel; pn.textContent = "";
@@ -783,10 +784,10 @@
       if (!db) return;
       if (!advWipe) { advWipe = true; advDrawGrid(); setTimeout(function () { if (advWipe) { advWipe = false; advDrawGrid(); } }, 6000); return; }
       advWipe = false; var y = advEY(), HV = advHaveE(), paths = [];
-      for (var d = 1; d <= 24; d++) advNames(y, d).forEach(function (n) { paths.push(y + "/" + n); });
+      for (var d = 1; d <= ADV_N; d++) advNames(y, d).forEach(function (n) { paths.push(y + "/" + n); });
       if (!paths.length) { advStat("Für " + y + " gibt es keine Fotos."); advDrawGrid(); return; }
       db.imgDel(paths).then(function () {
-        advFiles[String(y)] = {}; for (var d2 = 1; d2 <= 24; d2++) { HV[d2] = false; }
+        advFiles[String(y)] = {}; for (var d2 = 1; d2 <= ADV_N; d2++) { HV[d2] = false; }
         advStat("Alle Fotos von " + y + " entfernt."); advDrawGrid(); advSync();
       }).catch(advUpErr);
     });
@@ -798,9 +799,9 @@
     });
     $("advbulk").addEventListener("click", function () { $("advmulti").click(); });
     $("advmulti").addEventListener("change", function () {
-      var fs = Array.prototype.slice.call(this.files || [], 0, 24); this.value = "";
+      var fs = Array.prototype.slice.call(this.files || [], 0, ADV_N); this.value = "";
       if (!fs.length || !db || advBusy) return;
-      var free = []; for (var d = 1; d <= 24; d++) if (!advHaveE()[d]) free.push(d);
+      var free = []; for (var d = 1; d <= ADV_N; d++) if (!advHaveE()[d]) free.push(d);
       if (!free.length) { advStat("Alle Türen haben schon ein Foto. Tippe eine Tür an, um ein Foto zu ersetzen."); return; }
       fs = fs.slice(0, free.length); advBusy = true;
       var i = 0;
@@ -1575,6 +1576,7 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 124, t: ["Adventskalender: Das Kranz-Symbol in der Ecke gibt es nur noch vom 1. bis 25. Dezember, danach verschwindet es bis zum nächsten Jahr. Die Fotos bleiben in den Einstellungen unter „Extras“. Ab 2027 hat der Kalender 25 Türen."] },
     { v: 123, t: ["Sparziele neu: Am Ende jedes Budget-Zeitraums wird verteilt, was von euren Einzahlungen übrig bleibt (Eingänge − Fixkosten − Ausgaben). Mehrere Ziele mit eigenem Prozent-Anteil, eins kann Priorität haben und wird zuerst gefüllt. Zu viel ausgegeben? Dann wird es abgezogen. Einzahlen und Auszahlen pro Ziel geht auch von Hand.", "Statistik: „Kategorien bearbeiten“ öffnet das Bearbeitungsfeld direkt unter der gewählten Kategorie."] },
     { v: 122, t: ["Finanzen: Oben steht nur noch der Kontostand. Mit dem Stift oben rechts änderst du den Stand, mit dem grünen Plus trägst du eine Ausgabe oder eine Ein-/Auszahlung ein."] },
     { v: 121, t: ["Finanzen: Oben steht jetzt der Kontostand (von Hand gesetzt, die App rechnet Eingänge, Ausgaben und Fixkosten weiter). Dazu ein Sparziel mit Ziel-Kontostand, Prognose und Monatsabschlüssen (Rest oder Überzug vom Budget), zusätzliche Ein- und Auszahlungen, ein Reiter „Statistik“ mit Tortendiagramm und ein Reiter „Fixkosten“ mit regelmäßigen Eingängen, Fixkosten und automatisch erkannten Vorschlägen. Kategorien haben jetzt Symbol, Farbe und Unterkategorien (Statistik, „Kategorien bearbeiten\").", "Kalender: In der Wochenansicht einen Termin gedrückt halten und auf einen anderen Tag oder eine andere Uhrzeit ziehen. Mit „Rückgängig“."] },
