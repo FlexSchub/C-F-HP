@@ -1387,3 +1387,4 @@ body[class*="season-"] .panel:nth-child(3n+2)::after { content: var(--sd2); posi
 
 .xedit { border: 0; background: transparent; color: var(--muted); min-width: 36px; min-height: 36px; border-radius: 50%; font-size: 1.1rem; line-height: 1; }
 .xedit:hover { color: var(--ink); }
+.mlist li.mold { opacity: 0.55; }

@@ -537,7 +537,7 @@
   function advYear() { return Number(todayStr().slice(0, 4)); }
   function advToday() { var t = todayStr(); return { y: Number(t.slice(0, 4)), m: Number(t.slice(5, 7)), d: Number(t.slice(8, 10)) }; }
   var ADV_N = 25;   // Türen (ab 2027: 25)
-  function advActive() { var t = advToday(); return t.m === 12 && t.d <= ADV_N && lsGet("pp-adv-off") !== "1"; }
+  function advActive() { var t = advToday(); return t.m === 12 && t.d <= 26 && lsGet("pp-adv-off") !== "1"; }
   function advEY() { return advEditYear || advYear(); }
   function advHaveE() { return advEY() === advYear() ? advHave : advEditHave; }
   function advDayNow() { return Math.min(ADV_N, advToday().d); }
@@ -1576,6 +1576,7 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 125, t: ["Finanzen sind jetzt wie ein Konto: Im neuen Tab „Konto“ stehen alle Buchungen in einer Liste (Budget-Ausgaben, Einzahlungen, Auszahlungen und regelmäßige Zahlungen).", "Ausgaben außerhalb eines Budgets gehen jetzt auch: Sie werden als Auszahlung im Konto gebucht und zählen im Kontostand und in der Statistik.", "Regelmäßige Zahlungen (Eingänge und Fixkosten zusammen) mit selbst gewähltem Abstand: alle X Tage, Wochen, Monate oder Jahre, mit Startdatum und optionalem Ende. Alte Eingänge und Fixkosten werden übernommen.", "Statistik: neue Übersicht mit allen wiederkehrenden Zahlungen und Eingängen.", "Sparziele: pro Ziel wählbar, ob es aus dem Budget-Überschuss oder aus dem Gesamt-Kontostand gefüllt wird.", "Adventskalender-Kranz bleibt bis zum 26. Dezember sichtbar."] },
     { v: 124, t: ["Adventskalender: Das Kranz-Symbol in der Ecke gibt es nur noch vom 1. bis 25. Dezember, danach verschwindet es bis zum nächsten Jahr. Die Fotos bleiben in den Einstellungen unter „Extras“. Ab 2027 hat der Kalender 25 Türen."] },
     { v: 123, t: ["Sparziele neu: Am Ende jedes Budget-Zeitraums wird verteilt, was von euren Einzahlungen übrig bleibt (Eingänge − Fixkosten − Ausgaben). Mehrere Ziele mit eigenem Prozent-Anteil, eins kann Priorität haben und wird zuerst gefüllt. Zu viel ausgegeben? Dann wird es abgezogen. Einzahlen und Auszahlen pro Ziel geht auch von Hand.", "Statistik: „Kategorien bearbeiten“ öffnet das Bearbeitungsfeld direkt unter der gewählten Kategorie."] },
     { v: 122, t: ["Finanzen: Oben steht nur noch der Kontostand. Mit dem Stift oben rechts änderst du den Stand, mit dem grünen Plus trägst du eine Ausgabe oder eine Ein-/Auszahlung ein."] },
@@ -4404,7 +4405,7 @@
      Alles liegt in einem Sonderdokument plan/_money (kein SQL nötig):
      acct {bal (Cent), date, at}, goal {name, target}, incomes [{id,who,day,amt,name}], extras [{id,date,amt,note,by,at}],
      fixed [{id,name,amt,day,auto}], ignore [Schlüssel] */
-  var moneyDoc = {}, moneyExists = false, moneyTab = (function () { var t = lsGet("pp-moneytab"); return t === "stat" || t === "fix" ? t : "budget"; })();
+  var moneyDoc = {}, moneyExists = false, moneyTab = (function () { var t = lsGet("pp-moneytab"); return t === "stat" || t === "fix" || t === "konto" ? t : "budget"; })();
   var moneyMenu = false, moneyEdit = null;   // "acct" | "extra" | "goal" | "income" | "fixed:<id|new>" | null
   function mUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function moneyArr(k, max) { var a = moneyDoc[k]; return Array.isArray(a) ? a.filter(function (x) { return x && typeof x === "object"; }).slice(0, max) : []; }
@@ -4438,6 +4439,63 @@
     var k = mNorm(f.name); if (!k) return [];
     return spends.filter(function (x) { return x.date && (x.amount || 0) > 0 && spendText(x).indexOf(k) >= 0; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
   }
+  /* ---------- Wiederkehrende Zahlungen (Update 125): recur [{id,name,amt (+ Einzahlung / − Auszahlung, Cent),start,every,unit d|w|m|j,day,end,auto}] ---------- */
+  function recurAll() {
+    if (Array.isArray(moneyDoc.recur)) return moneyArr("recur", 40);
+    var out = [];
+    moneyArr("incomes", 10).forEach(function (i) { out.push({ id: i.id || mUid(), name: i.name || (i.who ? "Eingang " + i.who : "Eingang"), amt: Math.abs(Number(i.amt) || 0), start: "2020-01-01", every: 1, unit: "m", day: Number(i.day) || 1 }); });
+    moneyArr("fixed", 30).forEach(function (f) { out.push({ id: f.id || mUid(), name: f.name, amt: -Math.abs(Number(f.amt) || 0), start: "2020-01-01", every: 1, unit: "m", day: Number(f.day) || 1, auto: !!f.auto }); });
+    return out;
+  }
+  function recurSave(list) { return moneySave({ recur: list.slice(0, 40), incomes: [], fixed: [] }); }
+  function recurAmt(r) {
+    var a = Math.round(Number(r.amt) || 0);
+    if (r.auto && a < 0) {
+      var hits = fixedHits(r).slice(0, 3);
+      if (hits.length) return { amt: -Math.round(hits.reduce(function (t, x) { return t + x.amount; }, 0) / hits.length), last: hits.map(function (x) { return x.amount; }), est: true };
+    }
+    return { amt: a, last: [], est: false };
+  }
+  function recurDates(r, from, to) {
+    var out = [], st = String(r.start || "2020-01-01"), ev = Math.max(1, Math.round(Number(r.every)) || 1), u = r.unit, k, g;
+    if (to < st) return out;
+    if (u === "d" || u === "w") {
+      var step = ev * (u === "w" ? 7 : 1), s0 = dn(st), lo = Math.max(dn(from) + 1, s0), t1 = dn(to);
+      k = Math.ceil((lo - s0) / step);
+      for (var d = s0 + k * step, g2 = 0; d <= t1 && g2 < 2000; d += step, g2++) { var ds0 = dnToStr(d); if (!r.end || ds0 <= r.end) out.push(ds0); }
+      return out;
+    }
+    var sp = st.split("-").map(Number), f = from.split("-").map(Number), tt = to.split("-").map(Number);
+    var base = sp[0] * 12 + sp[1] - 1, idx = Math.max(base, f[0] * 12 + f[1] - 1), last = tt[0] * 12 + tt[1] - 1, step2 = ev * (u === "j" ? 12 : 1);
+    idx += (step2 - ((idx - base) % step2)) % step2;
+    var day = Number(r.day) || sp[2];
+    for (g = 0; idx <= last && g < 1500; idx += step2, g++) {
+      var y = Math.floor(idx / 12), m = idx % 12 + 1, ds = y + "-" + pad(m) + "-" + pad(Math.min(day, daysIn(y, m)));
+      if (ds > from && ds <= to && ds >= st && (!r.end || ds <= r.end)) out.push(ds);
+    }
+    return out;
+  }
+  /* Alle Fälligkeiten im Zeitraum (von exklusive, bis inklusive). paid = es gibt schon eine passende Ausgabe */
+  function recurEvents(from, to) {
+    var out = [];
+    recurAll().forEach(function (r) {
+      var amt = recurAmt(r).amt, k = mNorm(r.name);
+      recurDates(r, from, to).forEach(function (d) {
+        var paid = false;
+        if (amt < 0 && k) paid = spends.some(function (x) {
+          if (!x.date || !((x.amount || 0) > 0) || spendText(x).indexOf(k) < 0) return false;
+          return (r.unit === "m" || r.unit === "j") ? x.date.slice(0, 7) === d.slice(0, 7) : Math.abs(dn(x.date) - dn(d)) <= 3;
+        });
+        out.push({ r: r, date: d, amt: amt, paid: paid });
+      });
+    });
+    return out;
+  }
+  function perMonth(amt, every, unit) {
+    var e = Math.max(1, Math.round(Number(every)) || 1);
+    return Math.round(amt * (unit === "d" ? 30.4375 / e : unit === "w" ? 52 / 12 / e : unit === "j" ? 1 / (12 * e) : 1 / e));
+  }
+  function recurText(r) { return repeatText({ repeat: "custom", every: r.every, unit: r.unit }); }
   /* Betrag einer Fixkost: bei „auto“ der Durchschnitt der letzten 3 passenden Ausgaben, sonst der eingetragene Betrag */
   function fixedAmt(f) {
     if (f.auto) {
@@ -4446,28 +4504,21 @@
     }
     return { amt: Math.round(Number(f.amt) || 0), last: [], est: false };
   }
-  /* Geschätzter Kontostand von heute: Stand + Eingänge + Zusatzbuchungen − Ausgaben − Fixkosten seit dem Stand */
+  /* Geschätzter Kontostand von heute: Stand + Eingänge + Zusatzbuchungen − Ausgaben − Auszahlungen seit dem Stand */
   function moneyEst() {
     var a = moneyDoc.acct;
     if (!a || typeof a.bal !== "number" || !a.date) return null;
     var today = todayStr(), parts = { inc: 0, extra: 0, spend: 0, fixed: 0 };
-    moneyArr("incomes", 10).forEach(function (i) { parts.inc += monthDates(i.day, a.date, today).length * (Number(i.amt) || 0); });
+    recurEvents(a.date, today).forEach(function (e) { if (e.amt > 0) parts.inc += e.amt; else if (!e.paid) parts.fixed += -e.amt; });
     moneyArr("extras", 100).forEach(function (e) { if ((e.at || 0) > (a.at || 0) && e.date <= today) parts.extra += Number(e.amt) || 0; });
     spends.forEach(function (x) {
       if (!x.date || x.date > today) return;
       if (x.date > a.date || (x.date === a.date && (x.at || 0) > (a.at || 0))) parts.spend += x.amount || 0;
     });
-    moneyArr("fixed", 30).forEach(function (f) {
-      var amt = fixedAmt(f).amt, k = mNorm(f.name);
-      monthDates(f.day, a.date, today).forEach(function (d) {
-        var ym = d.slice(0, 7), paid = spends.some(function (x) { return x.date && x.date.slice(0, 7) === ym && k && spendText(x).indexOf(k) >= 0; });
-        if (!paid) parts.fixed += amt;
-      });
-    });
     return { est: a.bal + parts.inc + parts.extra - parts.spend - parts.fixed, parts: parts };
   }
-  function monthlyIncome() { return moneyArr("incomes", 10).reduce(function (a, i) { return a + (Number(i.amt) || 0); }, 0); }
-  function monthlyFixed() { return moneyArr("fixed", 30).reduce(function (a, f) { return a + fixedAmt(f).amt; }, 0); }
+  function monthlyIncome() { return recurAll().reduce(function (a, r) { var v = recurAmt(r).amt; return v > 0 ? a + perMonth(v, r.every, r.unit) : a; }, 0); }
+  function monthlyFixed() { return recurAll().reduce(function (a, r) { var v = recurAmt(r).amt; return v < 0 ? a + perMonth(-v, r.every, r.unit) : a; }, 0); }
   /* Abgelaufene Budgets: Rest (oder Überzug) = Budget − Ausgaben */
   function closedBudgets() {
     var t = todayStr();
@@ -4566,23 +4617,16 @@
   function goalsSave(list) { goalEdit = null; goalMove = null; goalsDoc = list; return db.doc("plan/_goals").set({ list: list, at: Date.now() }).catch(writeFail); }
   function periodResult(b, upTo) {
     var end = upTo && upTo < b.end ? upTo : b.end, before = dnToStr(dn(b.start) - 1), inc = 0, ext = 0, fixed = 0;
-    moneyArr("incomes", 10).forEach(function (i) { inc += monthDates(i.day, before, end).length * (Number(i.amt) || 0); });
+    recurEvents(before, end).forEach(function (e) { if (e.amt > 0) inc += e.amt; else if (!e.paid) fixed += -e.amt; });
     moneyArr("extras", 100).forEach(function (e) { if (e.date >= b.start && e.date <= end) ext += Number(e.amt) || 0; });
-    moneyArr("fixed", 30).forEach(function (f) {
-      var amt = fixedAmt(f).amt, k = mNorm(f.name);
-      monthDates(f.day, before, end).forEach(function (d) {
-        var ym = d.slice(0, 7);
-        if (!spends.some(function (x) { return x.date && x.date.slice(0, 7) === ym && k && spendText(x).indexOf(k) >= 0; })) fixed += amt;
-      });
-    });
     var spent = spends.filter(function (x) { return x.budget === b.id; }).reduce(function (a, x) { return a + (x.amount || 0); }, 0);
     return { inc: inc, ext: ext, fixed: fixed, spent: spent, R: inc + ext - fixed - spent };
   }
   function calcGoals() {
-    var gl = goalsList(), pots = {}, hist = [], hasInc = moneyArr("incomes", 10).length > 0;
-    gl.forEach(function (g) { pots[g.id] = Math.round(Number(g.start) || 0) + (Array.isArray(g.moves) ? g.moves : []).reduce(function (a, m) { return a + (Number(m.a) || 0); }, 0); });
+    var gl = goalsList(), pots = {}, hist = [], hasInc = recurAll().some(function (r) { return recurAmt(r).amt > 0; }), est = moneyEst();
+    gl.forEach(function (g) { pots[g.id] = g.src === "bal" ? Math.max(0, est ? est.est : 0) : Math.round(Number(g.start) || 0) + (Array.isArray(g.moves) ? g.moves : []).reduce(function (a, m) { return a + (Number(m.a) || 0); }, 0); });
     if (hasInc) closedBudgets().slice().reverse().forEach(function (c) {
-      var parts = gl.filter(function (g) { return c.b.start >= (g.from || "0000-00-00"); });
+      var parts = gl.filter(function (g) { return g.src !== "bal" && c.b.start >= (g.from || "0000-00-00"); });
       if (!parts.length) return;
       var pr = periodResult(c.b), R = pr.R, d = {};
       parts.forEach(function (g) { d[g.id] = 0; });
@@ -4603,7 +4647,7 @@
   function renderGoals() {
     var wrap = h("section", { class: "panel mgoal" }, h("h2", null, "Sparziele")), gl = goalsList(), cg = calcGoals();
     if (!gl.length) wrap.append(h("p", { class: "fair" }, "Legt Ziele an, zum Beispiel Urlaub. Am Ende jedes Budget-Zeitraums wird verteilt, was von euren Einzahlungen übrig bleibt. Wird zu viel ausgegeben, wird es abgezogen."));
-    else if (!cg.hasInc) wrap.append(h("p", { class: "mwarn" }, "Trag unter „Fixkosten“ die regelmäßigen Eingänge ein (zum Beispiel F am 25., C am 28.). Erst dann kann der Überschuss berechnet werden."));
+    else if (!cg.hasInc) wrap.append(h("p", { class: "mwarn" }, "Trag unter „Regelmäßig“ die Einzahlungen ein (zum Beispiel F am 25., C am 28.). Erst dann kann der Überschuss berechnet werden."));
     var recent = cg.hist.slice(-3).map(function (x) { return x.R; }), avg = recent.length ? recent.reduce(function (a, v) { return a + v; }, 0) / recent.length : 0;
     gl.forEach(function (g) {
       var pot = cg.pots[g.id], tgt = Math.round(g.target), prog = Math.max(0, Math.min(100, pot / tgt * 100)), left = tgt - pot;
@@ -4611,7 +4655,12 @@
       pen.innerHTML = EVI.edit;
       var bar = h("div", { class: "pbar" }, (function () { var sp = h("span"); sp.style.width = prog + "%"; return sp; })());
       card.append(pen, h("div", { class: "gname" }, (g.prio ? "⭐ " : "🎯 ") + (g.name || "Sparziel")), h("div", { class: "pwrap" }, bar),
-        h("p", { class: "fair" }, left <= 0 ? "Ziel erreicht! 🎉 " + eur(pot) + " von " + eur(tgt) : eur(pot) + " von " + eur(tgt) + " (" + pct(prog) + "). Noch " + eur(left) + "."));
+        h("p", { class: "fair" }, left <= 0 ? "Ziel erreicht! 🎉 " + eur(pot) + " von " + eur(tgt) : (g.src === "bal" ? "Kontostand " : "") + eur(pot) + " von " + eur(tgt) + " (" + pct(prog) + "). Noch " + eur(left) + "."));
+      if (g.src === "bal") {
+        card.append(h("p", { class: "meta" }, "Wird aus dem Gesamt-Kontostand gefüllt" + (moneyEst() ? "" : " · trag oben den Kontostand ein")));
+        if (goalEdit === g.id) card.append(goalForm(g));
+        wrap.append(card); return;
+      }
       var share = g.prio ? avg : avg * (Number(g.pct) || 0) / 100;
       var meta = g.prio ? "Priorität: wird zuerst gefüllt" : "Anteil: " + (Number(g.pct) || 0) + " % vom Überschuss";
       if (left > 0 && cg.hasInc && share > 0) { var mo = Math.ceil(left / share); meta += " · bei etwa " + eur(Math.round(share)) + " im Monat in ca. " + mo + (mo === 1 ? " Monat" : " Monaten"); }
@@ -4643,14 +4692,19 @@
   function goalForm(g) {
     var nm = mInput(g ? g.name : "", "z. B. Urlaub", "text"), tg = mInput(g ? toInput(g.target) : "", "z. B. 1000"), st = mInput(g && g.start ? toInput(g.start) : "", "z. B. 0"), pc = mInput(g ? String(g.pct || 0) : "50", "z. B. 50", "numeric");
     var pr = h("input", { type: "checkbox" }); pr.checked = !!(g && g.prio);
+    var src = h("select", null, h("option", { value: "sur" }, "Überschuss des Budgets (am Ende jedes Zeitraums)"), h("option", { value: "bal" }, "Gesamt-Kontostand (zählt, was auf dem Konto liegt)"));
+    src.value = g && g.src === "bal" ? "bal" : "sur";
+    var fSt = mField("Schon gespart (Startbetrag, optional)", st), fPc = mField("Anteil vom Überschuss in % (0–100)", pc), fPr = h("label", { class: "chk" }, pr, " Priorität: wird zuerst gefüllt, bevor die anderen etwas bekommen");
+    function sync() { var b = src.value === "bal"; fSt.hidden = b; fPc.hidden = b; fPr.hidden = b; }
+    src.addEventListener("change", sync); sync();
     var list = goalsList();
-    return moneyForm(g ? "Sparziel bearbeiten" : "Neues Sparziel", [mField("Name", nm), mField("Zielbetrag in Euro", tg), mField("Schon gespart (Startbetrag, optional)", st), mField("Anteil vom Überschuss in % (0–100)", pc),
-      h("label", { class: "chk" }, pr, " Priorität: wird zuerst gefüllt, bevor die anderen etwas bekommen")], function () {
+    return moneyForm(g ? "Sparziel bearbeiten" : "Neues Sparziel", [mField("Name", nm), mField("Zielbetrag in Euro", tg), mField("Wird gefüllt aus", src), fSt, fPc, fPr], function () {
+      var bal = src.value === "bal";
       var t = parseEuro(tg.value), sv = String(st.value).trim() ? parseEuro(st.value) : 0, pp = Math.round(Number(String(pc.value).replace(",", ".")));
-      if (t === null || sv === null || !(pp >= 0 && pp <= 100)) { toast("Bitte Zielbetrag, Startbetrag und einen Anteil von 0 bis 100 eingeben."); return; }
-      var rec = { id: g ? g.id : mUid(), name: String(nm.value).trim().slice(0, 30), target: t, start: sv, pct: pp, prio: pr.checked, from: g ? g.from : todayStr(), moves: g && Array.isArray(g.moves) ? g.moves : [] };
+      if (t === null || sv === null || (!bal && !(pp >= 0 && pp <= 100))) { toast("Bitte Zielbetrag, Startbetrag und einen Anteil von 0 bis 100 eingeben."); return; }
+      var rec = { id: g ? g.id : mUid(), name: String(nm.value).trim().slice(0, 30), target: t, start: bal ? 0 : sv, pct: bal ? 0 : pp, prio: bal ? false : pr.checked, src: bal ? "bal" : "sur", from: g ? g.from : todayStr(), moves: g && Array.isArray(g.moves) ? g.moves : [] };
       var next = (g ? list.map(function (x) { return x.id === g.id ? rec : x; }) : list.concat([rec])).map(function (x) { return rec.prio && x.id !== rec.id ? Object.assign({}, x, { prio: false }) : x; });
-      var sum = next.filter(function (x) { return !x.prio; }).reduce(function (a, x) { return a + (Number(x.pct) || 0); }, 0);
+      var sum = next.filter(function (x) { return !x.prio && x.src !== "bal"; }).reduce(function (a, x) { return a + (Number(x.pct) || 0); }, 0);
       if (sum > 100) { toast("Die Anteile ergeben zusammen " + sum + " %. Mehr als 100 % geht nicht."); return; }
       goalsSave(next).then(renderMoney);
     }, g ? mBtn("Ziel löschen", function () { goalsSave(list.filter(function (x) { return x.id !== g.id; })).then(renderMoney); }, "linkbtn danger") : null);
@@ -4669,7 +4723,7 @@
     if (!$("moneyhead")) return;
     var box = $("moneyhead"), goal = $("moneygoal"), extra = $("moneyextra"), fix = $("moneyfix"), tabs = $("moneytabs");
     if (!box) return;
-    box.replaceChildren(); goal.replaceChildren(); extra.replaceChildren(); fix.replaceChildren();
+    box.replaceChildren(); goal.replaceChildren(); extra.replaceChildren(); fix.replaceChildren(); $("moneyrec").replaceChildren();
     if (dbMissing || budgets === null || !db) { box.hidden = true; goal.hidden = true; extra.hidden = true; fix.hidden = true; tabs.hidden = true; return; }
     box.hidden = false; tabs.hidden = false;
     Array.prototype.forEach.call(tabs.querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === moneyTab)); });
@@ -4684,8 +4738,10 @@
       h("div", { class: "mbig" + (est && est.est < 0 ? " neg" : "") }, est ? eur(est.est) : "–")), plus));
     if (!est && !moneyEdit) head.append(h("p", { class: "meta" }, "Tippe auf den Stift und trag den echten Stand ein."));
     if (moneyMenu) head.append(h("div", { class: "mmenu" },
-      mBtn("Ausgabe", function () { moneyMenu = false; moneyTab = "budget"; lsSet("pp-moneytab", "budget"); spendOpen = true; renderSpend(); try { $("spendform").scrollIntoView({ block: "center" }); $("samount").focus(); } catch (x) {} }),
-      mBtn("Einzahlung / Auszahlung", function () { moneyMenu = false; moneyEdit = "extra"; renderMoney(); })));
+      sortedBudgets().length ? mBtn("Ausgabe im Budget", function () { moneyMenu = false; moneyTab = "budget"; lsSet("pp-moneytab", "budget"); spendOpen = true; renderSpend(); try { $("spendform").scrollIntoView({ block: "center" }); $("samount").focus(); } catch (x) {} }) : null,
+      mBtn("Auszahlung", function () { moneyMenu = false; moneyEdit = "extra:out"; renderMoney(); }),
+      mBtn("Einzahlung", function () { moneyMenu = false; moneyEdit = "extra:in"; renderMoney(); }),
+      mBtn("Regelmäßige Zahlung", function () { moneyMenu = false; moneyTab = "fix"; lsSet("pp-moneytab", "fix"); moneyEdit = "fixed:new"; renderSpend(); })));
     if (moneyEdit === "acct" && est) head.append(h("p", { class: "meta" }, "Letzter echter Stand: " + eur(a.bal) + " am " + fmtY(a.date) + ". Seitdem: Eingänge " + signed(est.parts.inc + est.parts.extra) + ", Ausgaben " + signed(-est.parts.spend) + ", Fixkosten " + signed(-est.parts.fixed) + "."),
       h("p", { class: "mwarn" }, "Der Stand ist eine Schätzung, nicht live von der Bank. Setz ihn ab und zu auf den echten Wert."));
     if (moneyEdit === "acct") {
@@ -4696,40 +4752,94 @@
         moneyEdit = null; moneySave({ acct: { bal: v, date: t, at: Date.now() } }).then(renderMoney);
       }));
     }
-    if (moneyEdit === "extra") {
-      var ea = mInput("", "z. B. 150"), en = mInput("", "z. B. Nebenkosten-Gutschrift"), ed = h("input", { type: "date" }); ed.value = t;
-      var kind = h("select", null, h("option", { value: "in" }, "Einzahlung (Geld kommt aufs Konto)"), h("option", { value: "out" }, "Auszahlung (Geld geht vom Konto)"));
-      head.append(moneyForm("Zusätzliche Buchung", [mField("Art", kind), mField("Betrag in Euro", ea), mField("Wofür", en), mField("Datum", ed)], function () {
+    var xm = /^extra:(in|out)$/.exec(moneyEdit || "");
+    if (xm) {
+      var isOut = xm[1] === "out", ea = mInput("", "z. B. 150"), en = mInput("", isOut ? "z. B. Miete, Reparatur, Bargeld" : "z. B. Nebenkosten-Gutschrift", "text"), ed = h("input", { type: "date" }); ed.value = t;
+      var ec = h("select", null, h("option", { value: "" }, "– keine –")); allCatNames().forEach(function (c) { ec.append(h("option", { value: c }, c)); });
+      head.append(moneyForm(isOut ? "Auszahlung (Geld geht vom Konto)" : "Einzahlung (Geld kommt aufs Konto)", [mField("Betrag in Euro", ea), mField("Wofür", en)].concat(isOut ? [mField("Kategorie (für die Statistik)", ec)] : []).concat([mField("Datum", ed)]), function () {
         var v = parseEuro(ea.value); if (v === null) { toast("Bitte einen Betrag eingeben, z. B. 150"); return; }
-        var list = moneyArr("extras", 100);
-        list.unshift({ id: mUid(), date: ed.value || t, amt: kind.value === "out" ? -v : v, note: String(en.value).trim().slice(0, 40), by: me === "F" || me === "C" ? me : "", at: Date.now() });
-        moneyEdit = null; moneySave({ extras: list.slice(0, 100) }).then(renderMoney);
+        var list = moneyArr("extras", 100), rec = { id: mUid(), date: ed.value || t, amt: isOut ? -v : v, note: String(en.value).trim().slice(0, 40), by: me === "F" || me === "C" ? me : "", at: Date.now() };
+        if (isOut && ec.value) rec.cat = ec.value.slice(0, 30);
+        list.unshift(rec);
+        moneyEdit = null; moneyTab = "konto"; lsSet("pp-moneytab", "konto");
+        moneySave({ extras: list.slice(0, 80) }).then(renderSpend);
       }));
     }
     box.append(head);
 
     goal.append(renderGoals());
 
-    /* --- Zusatzbuchungen --- */
-    var ex = moneyArr("extras", 100);
-    if (ex.length) {
-      var el = h("ul", { class: "mlist" });
-      ex.slice(0, 20).forEach(function (e) {
-        el.append(h("li", null, h("span", null, (e.note || (e.amt < 0 ? "Auszahlung" : "Einzahlung")) + " · " + fmtY(e.date) + (e.by ? " · " + e.by : "")), h("b", { class: e.amt < 0 ? "neg" : "pos" }, signed(e.amt)),
-          h("button", { class: "x", type: "button", "aria-label": "Buchung löschen", onclick: function () { moneySave({ extras: moneyArr("extras", 100).filter(function (x) { return x.id !== e.id; }) }).then(renderMoney); } }, "×")));
-      });
-      extra.append(h("details", { class: "panel mclose" }, h("summary", null, "Zusätzliche Buchungen (" + ex.length + ")"), el));
-    }
+    /* --- Konto: alle Buchungen --- */
+    extra.append(renderLedger());
+    renderRecStat($("moneyrec"));
     renderFixed(fix);
     renderCatEditor();
     var onBudget = moneyTab === "budget";
-    goal.hidden = !onBudget; extra.hidden = !onBudget || !ex.length; fix.hidden = moneyTab !== "fix";
+    goal.hidden = !onBudget; extra.hidden = moneyTab !== "konto"; fix.hidden = moneyTab !== "fix"; $("moneyrec").hidden = moneyTab !== "stat";
+  }
+  /* Alle Buchungen in einer Liste: Budget-Ausgaben, Ein-/Auszahlungen und wiederkehrende Zahlungen */
+  var ledgerMax = 30;
+  function ledgerItems() {
+    var a = moneyDoc.acct, t = todayStr(), out = [], d90 = dnToStr(dn(t) - 90);
+    function old(date, at) { return !!a && (date < a.date || (date === a.date && (at || 0) <= (a.at || 0))); }
+    spends.forEach(function (x) {
+      if (!x.date || x.date > t) return;
+      out.push({ date: x.date, at: x.at || 0, amt: -(x.amount || 0), label: x.place || x.what || x.category || "Ausgabe", sub: (x.category ? x.category + " · " : "") + "Budget", old: old(x.date, x.at) });
+    });
+    moneyArr("extras", 100).forEach(function (e) {
+      if (!e.date || e.date > t) return;
+      out.push({ date: e.date, at: e.at || 0, amt: Number(e.amt) || 0, label: e.note || (e.amt < 0 ? "Auszahlung" : "Einzahlung"), sub: (e.cat ? e.cat + " · " : "") + (e.by ? e.by : "Buchung"), old: !!a && (e.at || 0) <= (a.at || 0), id: e.id });
+    });
+    recurEvents(a && a.date > d90 ? a.date : d90, t).forEach(function (e) { if (e.paid) return; out.push({ date: e.date, at: 0, amt: e.amt, label: e.r.name, sub: "regelmäßig · " + recurText(e.r), old: false }); });
+    return out.sort(function (x, y) { return y.date.localeCompare(x.date) || y.at - x.at; });
+  }
+  function renderLedger() {
+    var wrap = h("section", { class: "panel" }, h("h2", null, "Buchungen")), items = ledgerItems(), t = todayStr();
+    if (!moneyDoc.acct) wrap.append(h("p", { class: "mwarn" }, "Setz oben mit dem Stift den echten Kontostand. Danach rechnet die App alles mit."));
+    var up = recurEvents(t, dnToStr(dn(t) + 30)).filter(function (e) { return !e.paid; }).sort(function (x, y) { return x.date.localeCompare(y.date); });
+    if (up.length) {
+      var ul = h("ul", { class: "mlist" });
+      up.slice(0, 12).forEach(function (e) { ul.append(h("li", null, h("span", null, e.r.name, h("small", null, fmtY(e.date) + " · " + recurText(e.r))), h("b", { class: e.amt < 0 ? "neg" : "pos" }, signed(e.amt)))); });
+      wrap.append(h("details", { class: "mclose" }, h("summary", null, "Demnächst fällig (30 Tage): " + up.length), ul));
+    }
+    if (!items.length) wrap.append(h("p", { class: "fair" }, "Noch keine Buchungen. Mit dem grünen Plus oben trägst du Ausgaben, Einzahlungen und Auszahlungen ein."));
+    var ls = h("ul", { class: "mlist" });
+    items.slice(0, ledgerMax).forEach(function (e) {
+      var li = h("li", e.old ? { class: "mold" } : null, h("span", null, e.label, h("small", null, fmtY(e.date) + " · " + e.sub + (e.old ? " · vor dem Kontostand" : ""))), h("b", { class: e.amt < 0 ? "neg" : "pos" }, signed(e.amt)));
+      if (e.id) li.append(h("button", { class: "x", type: "button", "aria-label": "Buchung löschen", onclick: function () { moneySave({ extras: moneyArr("extras", 100).filter(function (x) { return x.id !== e.id; }) }).then(renderSpend); } }, "×"));
+      ls.append(li);
+    });
+    if (items.length) wrap.append(ls);
+    if (items.length > ledgerMax) wrap.append(h("div", { class: "row" }, mBtn("Mehr anzeigen", function () { ledgerMax += 30; renderMoney(); })));
+    wrap.append(h("p", { class: "meta" }, "Ausgaben aus dem Budget stehen hier automatisch mit drin. Löschen kannst du sie im Budget-Tab."));
+    return wrap;
+  }
+  /* Statistik: alle sich wiederholenden Zahlungen und Eingänge auf einen Blick */
+  function renderRecStat(box) {
+    if (!box) return;
+    var rows = [], seen = {};
+    recurAll().forEach(function (r) { var v = recurAmt(r).amt; rows.push({ name: r.name, amt: v, txt: recurText(r), pm: perMonth(v, r.every, r.unit), src: "Regelmäßig" }); });
+    spends.slice().sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }).forEach(function (x) {
+      if (!x.repeat || !x.series || seen[x.series]) return; seen[x.series] = 1;
+      var ev = x.repeat === "custom" ? x.every : 1, un = x.repeat === "week" ? "w" : x.repeat === "year" ? "j" : x.repeat === "custom" ? x.unit : "m";
+      rows.push({ name: x.place || x.what || x.category || "Ausgabe", amt: -(x.amount || 0), txt: repeatText(x), pm: perMonth(-(x.amount || 0), ev, un), src: "Budget" });
+    });
+    if (!rows.length) return;
+    rows.sort(function (x, y) { return y.pm - x.pm; });
+    var inc = rows.reduce(function (a, r) { return r.pm > 0 ? a + r.pm : a; }, 0), out = rows.reduce(function (a, r) { return r.pm < 0 ? a - r.pm : a; }, 0);
+    var ul = h("ul", { class: "mlist" });
+    rows.forEach(function (r) { ul.append(h("li", null, h("span", null, r.name, h("small", null, r.txt + " · " + r.src + " · ca. " + signed(r.pm) + " im Monat")), h("b", { class: r.amt < 0 ? "neg" : "pos" }, signed(r.amt)))); });
+    box.append(h("section", { class: "panel" }, h("h2", null, "Alle wiederkehrenden Zahlungen"), ul,
+      h("div", { class: "mrow" }, h("span", null, "Eingänge pro Monat"), h("b", { class: "pos" }, signed(inc))),
+      h("div", { class: "mrow" }, h("span", null, "Ausgaben pro Monat"), h("b", { class: "neg" }, signed(-out))),
+      h("div", { class: "mrow tot" }, h("span", null, "Bleibt"), h("b", { class: inc - out < 0 ? "neg" : "pos" }, signed(inc - out))),
+      h("p", { class: "meta" }, "Monatswerte sind umgerechnet. Aus dem Budget zählen nur Ausgaben mit Wiederholung.")));
   }
   function signed(c) { return (c > 0 ? "+" : c < 0 ? "−" : "") + eur(Math.abs(c)); }
 
   /* Vorschläge: Ausgaben, die in mindestens 3 verschiedenen Monaten mit ähnlichem Betrag vorkommen */
   function fixedSuggestions() {
-    var groups = {}, ign = Array.isArray(moneyDoc.ignore) ? moneyDoc.ignore : [], have = moneyArr("fixed", 30).map(function (f) { return mNorm(f.name); }).filter(Boolean);
+    var groups = {}, ign = Array.isArray(moneyDoc.ignore) ? moneyDoc.ignore : [], have = recurAll().map(function (f) { return mNorm(f.name); }).filter(Boolean);
     spends.forEach(function (x) {
       if (!x.date || !((x.amount || 0) > 0)) return;
       var k = mNorm(x.place) || mNorm(x.what); if (!k || k.length < 3) return;
@@ -4751,66 +4861,50 @@
     return out.sort(function (a, b) { return b.amt - a.amt; }).slice(0, 8);
   }
   function renderFixed(box) {
-    var inc = moneyArr("incomes", 10), fx = moneyArr("fixed", 30), sumI = monthlyIncome(), sumF = monthlyFixed();
-    /* Überblick */
+    var all = recurAll(), sumI = monthlyIncome(), sumF = monthlyFixed(), t = todayStr();
     box.append(h("section", { class: "panel" }, h("h2", null, "Monat im Überblick"),
-      h("div", { class: "mrow" }, h("span", null, "Eingänge"), h("b", { class: "pos" }, signed(sumI))),
-      h("div", { class: "mrow" }, h("span", null, "Fixkosten"), h("b", { class: "neg" }, signed(-sumF))),
-      h("div", { class: "mrow tot" }, h("span", null, "Bleibt nach Fixkosten"), h("b", { class: sumI - sumF < 0 ? "neg" : "pos" }, signed(sumI - sumF))),
-      h("p", { class: "meta" }, "Davon geht noch das Budget für Essen, Freizeit usw. ab.")));
-    /* Eingänge */
-    var ip = h("section", { class: "panel" }, h("h2", null, "Regelmäßige Eingänge"));
-    if (!inc.length) ip.append(h("p", { class: "fair" }, "Wer zahlt wann wie viel aufs Konto? Zum Beispiel F am 25. und C am 28."));
-    var il = h("ul", { class: "mlist" });
-    inc.forEach(function (i) {
-      il.append(h("li", null, h("span", null, (i.name || (i.who ? "Eingang " + i.who : "Eingang")) + " · jeden " + i.day + "."), h("b", { class: "pos" }, signed(Number(i.amt) || 0)),
-        h("button", { class: "x", type: "button", "aria-label": "Eingang löschen", onclick: function () { moneySave({ incomes: inc.filter(function (x) { return x.id !== i.id; }) }).then(renderMoney); } }, "×")));
-    });
-    if (inc.length) ip.append(il);
-    if (moneyEdit === "income") {
-      var wi = h("select", null, h("option", { value: "F" }, "F"), h("option", { value: "C" }, "C"), h("option", { value: "" }, "Sonstige")), da = mInput("25", "Tag im Monat", "numeric"), am = mInput("", "z. B. 1200");
-      ip.append(moneyForm("Neuer Eingang", [mField("Von wem", wi), mField("Tag im Monat (1–31)", da), mField("Betrag in Euro", am)], function () {
-        var v = parseEuro(am.value), d = Math.round(Number(da.value));
-        if (v === null || !(d >= 1 && d <= 31)) { toast("Bitte Betrag und einen Tag von 1 bis 31 eingeben."); return; }
-        if (inc.length >= 10) { toast("Mehr als 10 Eingänge gehen nicht."); return; }
-        moneyEdit = null; moneySave({ incomes: inc.concat([{ id: mUid(), who: wi.value, day: d, amt: v, name: wi.value ? "Eingang " + wi.value : "" }]) }).then(renderMoney);
-      }));
-    } else ip.append(h("div", { class: "row" }, mBtn("+ Eingang", function () { moneyEdit = "income"; renderMoney(); })));
-    box.append(ip);
-    /* Fixkosten */
-    var fp = h("section", { class: "panel" }, h("h2", null, "Fixkosten"));
-    if (!fx.length) fp.append(h("p", { class: "fair" }, "Noch keine Fixkosten. Trag Miete, Strom, Handy usw. ein. Die App zieht sie am Fälligkeitstag vom Kontostand ab."));
+      h("div", { class: "mrow" }, h("span", null, "Einzahlungen"), h("b", { class: "pos" }, signed(sumI))),
+      h("div", { class: "mrow" }, h("span", null, "Regelmäßige Auszahlungen"), h("b", { class: "neg" }, signed(-sumF))),
+      h("div", { class: "mrow tot" }, h("span", null, "Bleibt davon übrig"), h("b", { class: sumI - sumF < 0 ? "neg" : "pos" }, signed(sumI - sumF))),
+      h("p", { class: "meta" }, "Davon geht noch das Budget für Essen, Freizeit usw. ab. Andere Rhythmen sind auf einen Monat umgerechnet.")));
+    var fp = h("section", { class: "panel" }, h("h2", null, "Regelmäßige Zahlungen"));
+    if (!all.length) fp.append(h("p", { class: "fair" }, "Noch nichts eingetragen. Trag Einzahlungen (z. B. Gehalt am 25.) und Auszahlungen (Miete, Strom, Handy, Abos) ein. Du bestimmst den Abstand selbst, zum Beispiel alle 2 Wochen oder alle 3 Monate."));
     var fl = h("ul", { class: "mlist" });
-    fx.forEach(function (f) {
-      var r = fixedAmt(f), up = r.est && Number(f.amt) > 0 && r.last[0] > Number(f.amt) * 1.1;
-      fl.append(h("li", { class: "mfix" }, h("span", null, f.name + " · am " + f.day + ".", h("small", null, r.est ? "ca. aus den letzten Ausgaben (" + r.last.map(function (v) { return eur(v); }).join(", ") + ")" + (up ? " · ⚠️ teurer geworden" : "") : "fester Betrag")),
-        h("b", { class: "neg" }, (r.est ? "ca. " : "") + eur(r.amt)),
+    all.slice().sort(function (x, y) { return (recurAmt(y).amt > 0) - (recurAmt(x).amt > 0) || Math.abs(recurAmt(y).amt) - Math.abs(recurAmt(x).amt); }).forEach(function (f) {
+      var r = recurAmt(f), up = r.est && Number(f.amt) < 0 && r.last[0] > -Number(f.amt) * 1.1, nx = recurDates(f, dnToStr(dn(t) - 1), dnToStr(dn(t) + 800))[0];
+      fl.append(h("li", { class: "mfix" }, h("span", null, f.name + " · " + recurText(f), h("small", null, (nx ? "nächste am " + fmtY(nx) : "keine weitere Zahlung") + (r.est ? " · ca. aus den letzten Ausgaben (" + r.last.map(function (v) { return eur(v); }).join(", ") + ")" + (up ? " · ⚠️ teurer geworden" : "") : ""))),
+        h("b", { class: r.amt < 0 ? "neg" : "pos" }, (r.est ? "ca. " : "") + signed(r.amt)),
         h("button", { class: "xedit", type: "button", "aria-label": f.name + " bearbeiten", onclick: function () { moneyEdit = "fixed:" + f.id; renderMoney(); } }, "✎")));
     });
-    if (fx.length) fp.append(fl);
+    if (all.length) fp.append(fl);
     var m = /^fixed:(.+)$/.exec(moneyEdit || "");
     if (m) {
-      var cur = fx.filter(function (x) { return x.id === m[1]; })[0] || null;
-      var fn = mInput(cur ? cur.name : "", "z. B. Miete", "text"), fa = mInput(cur ? toInput(cur.amt) : "", "z. B. 900"), fd = mInput(cur ? String(cur.day) : "1", "Tag im Monat", "numeric");
+      var cur = all.filter(function (x) { return x.id === m[1]; })[0] || null, cv = cur ? recurAmt(cur).amt : 0;
+      var fn = mInput(cur ? cur.name : "", "z. B. Miete oder Gehalt F", "text"), fa = mInput(cur ? toInput(Math.abs(cur.amt)) : "", "z. B. 900"), fs = h("input", { type: "date" }), fe = h("input", { type: "date" });
+      fs.value = cur ? cur.start : t; fe.value = cur && cur.end ? cur.end : "";
+      var kd = h("select", null, h("option", { value: "out" }, "Auszahlung (Geld geht vom Konto)"), h("option", { value: "in" }, "Einzahlung (Geld kommt aufs Konto)")); kd.value = cur && Number(cur.amt) > 0 ? "in" : "out";
+      var ev = mInput(cur ? String(cur.every || 1) : "1", "1", "numeric"), un = h("select", null, h("option", { value: "d" }, "Tage"), h("option", { value: "w" }, "Wochen"), h("option", { value: "m" }, "Monate"), h("option", { value: "j" }, "Jahre")); un.value = cur ? cur.unit : "m";
       var auto = h("input", { type: "checkbox" }); auto.checked = cur ? !!cur.auto : false;
-      fp.append(moneyForm(cur ? "Fixkosten bearbeiten" : "Neue Fixkosten", [mField("Name (so wie bei den Ausgaben, z. B. Telekom)", fn), mField("Betrag in Euro", fa), mField("Tag im Monat (1–31)", fd),
-        h("label", { class: "chk" }, auto, " Betrag automatisch aus den letzten Ausgaben schätzen")], function () {
-        var v = parseEuro(fa.value), d = Math.round(Number(fd.value)), nm = String(fn.value).trim().slice(0, 40);
-        if (!nm || v === null || !(d >= 1 && d <= 31)) { toast("Bitte Name, Betrag und Tag (1–31) eingeben."); return; }
-        var rec = { id: cur ? cur.id : mUid(), name: nm, amt: v, day: d, auto: auto.checked };
-        if (!cur && fx.length >= 30) { toast("Mehr als 30 Fixkosten gehen nicht."); return; }
-        moneyEdit = null; moneySave({ fixed: cur ? fx.map(function (x) { return x.id === cur.id ? rec : x; }) : fx.concat([rec]) }).then(renderMoney);
-      }, cur ? mBtn("Löschen", function () { moneyEdit = null; moneySave({ fixed: fx.filter(function (x) { return x.id !== cur.id; }) }).then(renderMoney); }, "linkbtn danger") : null));
-    } else fp.append(h("div", { class: "row" }, mBtn("+ Fixkosten", function () { moneyEdit = "fixed:new"; renderMoney(); })));
+      var fAuto = h("label", { class: "chk" }, auto, " Betrag automatisch aus den letzten Ausgaben schätzen (nur Auszahlungen)");
+      fp.append(moneyForm(cur ? "Regelmäßige Zahlung bearbeiten" : "Neue regelmäßige Zahlung", [mField("Name (bei Auszahlungen so wie bei den Ausgaben, z. B. Telekom)", fn), mField("Art", kd), mField("Betrag in Euro", fa), mField("Erste Zahlung am", fs),
+        h("div", { class: "fl" }, "Wiederholt sich alle", h("div", { class: "row" }, ev, un)), mField("Bis (leer lassen = unbegrenzt)", fe), fAuto], function () {
+        var v = parseEuro(fa.value), n = Math.round(Number(ev.value)), nm = String(fn.value).trim().slice(0, 40);
+        if (!nm || v === null || !fs.value) { toast("Bitte Name, Betrag und Startdatum eingeben."); return; }
+        if (!(n >= 1 && n <= 99)) { toast("Bitte beim Abstand eine Zahl von 1 bis 99 eingeben."); return; }
+        var rec = { id: cur ? cur.id : mUid(), name: nm, amt: kd.value === "in" ? v : -v, start: fs.value, every: n, unit: un.value, auto: kd.value === "out" && auto.checked };
+        if (fe.value) rec.end = fe.value;
+        if (!cur && all.length >= 40) { toast("Mehr als 40 regelmäßige Zahlungen gehen nicht."); return; }
+        moneyEdit = null; recurSave(cur ? all.map(function (x) { return x.id === cur.id ? rec : x; }) : all.concat([rec])).then(renderMoney);
+      }, cur ? mBtn("Löschen", function () { moneyEdit = null; recurSave(all.filter(function (x) { return x.id !== cur.id; })).then(renderMoney); }, "linkbtn danger") : null));
+    } else fp.append(h("div", { class: "row" }, mBtn("+ Regelmäßige Zahlung", function () { moneyEdit = "fixed:new"; renderMoney(); })));
     box.append(fp);
-    /* Vorschläge aus den Ausgaben */
     var sg = fixedSuggestions();
     if (sg.length) {
-      var sp = h("section", { class: "panel" }, h("h2", null, "Erkannt in euren Ausgaben"), h("p", { class: "meta" }, "Diese Ausgaben kamen in mehreren Monaten ähnlich vor. Sind es Fixkosten?"));
+      var sp = h("section", { class: "panel" }, h("h2", null, "Erkannt in euren Ausgaben"), h("p", { class: "meta" }, "Diese Ausgaben kamen in mehreren Monaten ähnlich vor. Sind sie regelmäßig?"));
       sg.forEach(function (x) {
         sp.append(h("div", { class: "msug" }, h("span", null, h("b", null, x.name), " · ca. " + eur(x.amt) + " um den " + x.day + ". (" + x.n + " Monate)"),
           h("span", { class: "row" },
-            mBtn("Übernehmen", function () { if (fx.length >= 30) { toast("Mehr als 30 Fixkosten gehen nicht."); return; } moneySave({ fixed: fx.concat([{ id: mUid(), name: x.name, amt: x.amt, day: x.day, auto: true }]) }).then(renderMoney); }),
+            mBtn("Übernehmen", function () { if (all.length >= 40) { toast("Mehr als 40 regelmäßige Zahlungen gehen nicht."); return; } recurSave(all.concat([{ id: mUid(), name: x.name, amt: -x.amt, start: "2020-01-01", every: 1, unit: "m", day: x.day, auto: true }])).then(renderMoney); }),
             mBtn("Ignorieren", function () { moneySave({ ignore: (Array.isArray(moneyDoc.ignore) ? moneyDoc.ignore : []).concat([x.key]).slice(-30) }).then(renderMoney); }))));
       });
       box.append(sp);
@@ -4820,6 +4914,7 @@
   function applyMoneyTabs() {
     var onB = moneyTab === "budget";
     ["budgetbar", "budgetform", "spendform", "spendopen", "spendlist"].forEach(function (id) { if (!onB) $(id).hidden = true; });
+    if (moneyTab === "konto" || moneyTab === "fix") $("spendsum").hidden = true;
     $("spendopen").hidden = true;
     if (moneyTab !== "stat") { $("spendstat").hidden = true; $("spendcats").hidden = true; }
     $("moneycats").hidden = moneyTab !== "stat";
@@ -4946,7 +5041,8 @@
       pdet.addEventListener("toggle", function () { lsSet("pp-fold-plan", pdet.open ? "1" : "0"); });
       lst.append(pdet);
     }
-    renderCats(cats, mine, spent);
+    var exPie = moneyArr("extras", 100).filter(function (e) { return e.amt < 0 && e.cat && e.date >= b.start && e.date <= b.end; }).map(function (e) { return { amount: -e.amt, category: e.cat, place: e.note, date: e.date }; });
+    renderCats(cats, mine.concat(exPie), spent + exPie.reduce(function (a, x) { return a + x.amount; }, 0));
     renderSpendStats($("spendstat"), list, b);
   }
 
@@ -5174,7 +5270,17 @@
     var tb = budgetFor(date, b), planned = false;
     if (!tb) {
       if (date > lastBudgetEnd()) planned = true;
-      else { toast("Für dieses Datum gibt es kein Budget. Wähle ein Datum innerhalb eines Budgets oder lege zuerst ein Budget an."); $("sdate").focus(); return; }
+      else {
+        if ($("srepeat").value) { toast("Für dieses Datum gibt es kein Budget. Wiederholungen gehen nur im Budget. Für Zahlungen außerhalb: grünes Plus, „Regelmäßige Zahlung“."); return; }
+        var exl = moneyArr("extras", 100), nt = (($("splace").value.trim() + " " + $("swhat").value.trim()).trim() || "Ausgabe").slice(0, 40);
+        exl.unshift({ id: mUid(), date: date, amt: -cents, note: nt, cat: ($("scat").value.trim() || "Sonstiges").slice(0, 30), by: me === "F" || me === "C" ? me : "", at: Date.now() });
+        moneySave({ extras: exl.slice(0, 80) }).then(function () {
+          $("samount").value = ""; $("swhat").value = ""; $("splace").value = "";
+          toast(eur(cents) + " liegt außerhalb eines Budgets und steht jetzt als Auszahlung im Konto.");
+          spendOpen = false; moneyTab = "konto"; lsSet("pp-moneytab", "konto"); renderSpend();
+        });
+        return;
+      }
     }
     var doc = { budget: planned ? "" : tb.id, amount: cents, category: $("scat").value.trim() || "Sonstiges", place: $("splace").value.trim(), what: $("swhat").value.trim(), date: date, by: me || "", at: Date.now() };
     if (planned) doc.planned = true;
