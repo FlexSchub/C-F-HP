@@ -1576,6 +1576,7 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 126, t: ["Finanzen: Die Reiter heißen jetzt Budget, Buchungen und Statistik (Budget steht wieder vorne).", "Buchungen: Vergangene Zahlungen sind normal lesbar. Die geplanten Zahlungen der nächsten 30 Tage stehen in einem kleinen Fenster zum Auf- und Zuklappen, leicht ausgegraut.", "„Regelmäßig“ ist in die Statistik gewandert."] },
     { v: 125, t: ["Finanzen sind jetzt wie ein Konto: Im neuen Tab „Konto“ stehen alle Buchungen in einer Liste (Budget-Ausgaben, Einzahlungen, Auszahlungen und regelmäßige Zahlungen).", "Ausgaben außerhalb eines Budgets gehen jetzt auch: Sie werden als Auszahlung im Konto gebucht und zählen im Kontostand und in der Statistik.", "Regelmäßige Zahlungen (Eingänge und Fixkosten zusammen) mit selbst gewähltem Abstand: alle X Tage, Wochen, Monate oder Jahre, mit Startdatum und optionalem Ende. Alte Eingänge und Fixkosten werden übernommen.", "Statistik: neue Übersicht mit allen wiederkehrenden Zahlungen und Eingängen.", "Sparziele: pro Ziel wählbar, ob es aus dem Budget-Überschuss oder aus dem Gesamt-Kontostand gefüllt wird.", "Adventskalender-Kranz bleibt bis zum 26. Dezember sichtbar."] },
     { v: 124, t: ["Adventskalender: Das Kranz-Symbol in der Ecke gibt es nur noch vom 1. bis 25. Dezember, danach verschwindet es bis zum nächsten Jahr. Die Fotos bleiben in den Einstellungen unter „Extras“. Ab 2027 hat der Kalender 25 Türen."] },
     { v: 123, t: ["Sparziele neu: Am Ende jedes Budget-Zeitraums wird verteilt, was von euren Einzahlungen übrig bleibt (Eingänge − Fixkosten − Ausgaben). Mehrere Ziele mit eigenem Prozent-Anteil, eins kann Priorität haben und wird zuerst gefüllt. Zu viel ausgegeben? Dann wird es abgezogen. Einzahlen und Auszahlen pro Ziel geht auch von Hand.", "Statistik: „Kategorien bearbeiten“ öffnet das Bearbeitungsfeld direkt unter der gewählten Kategorie."] },
@@ -4405,7 +4406,7 @@
      Alles liegt in einem Sonderdokument plan/_money (kein SQL nötig):
      acct {bal (Cent), date, at}, goal {name, target}, incomes [{id,who,day,amt,name}], extras [{id,date,amt,note,by,at}],
      fixed [{id,name,amt,day,auto}], ignore [Schlüssel] */
-  var moneyDoc = {}, moneyExists = false, moneyTab = (function () { var t = lsGet("pp-moneytab"); return t === "stat" || t === "fix" || t === "konto" ? t : "budget"; })();
+  var moneyDoc = {}, moneyExists = false, moneyTab = (function () { var t = lsGet("pp-moneytab"); return t === "stat" || t === "fix" ? "stat" : t === "konto" ? "konto" : "budget"; })();
   var moneyMenu = false, moneyEdit = null;   // "acct" | "extra" | "goal" | "income" | "fixed:<id|new>" | null
   function mUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function moneyArr(k, max) { var a = moneyDoc[k]; return Array.isArray(a) ? a.filter(function (x) { return x && typeof x === "object"; }).slice(0, max) : []; }
@@ -4647,7 +4648,7 @@
   function renderGoals() {
     var wrap = h("section", { class: "panel mgoal" }, h("h2", null, "Sparziele")), gl = goalsList(), cg = calcGoals();
     if (!gl.length) wrap.append(h("p", { class: "fair" }, "Legt Ziele an, zum Beispiel Urlaub. Am Ende jedes Budget-Zeitraums wird verteilt, was von euren Einzahlungen übrig bleibt. Wird zu viel ausgegeben, wird es abgezogen."));
-    else if (!cg.hasInc) wrap.append(h("p", { class: "mwarn" }, "Trag unter „Regelmäßig“ die Einzahlungen ein (zum Beispiel F am 25., C am 28.). Erst dann kann der Überschuss berechnet werden."));
+    else if (!cg.hasInc) wrap.append(h("p", { class: "mwarn" }, "Trag unter „Statistik“ bei den regelmäßigen Zahlungen die Einzahlungen ein (zum Beispiel F am 25., C am 28.). Erst dann kann der Überschuss berechnet werden."));
     var recent = cg.hist.slice(-3).map(function (x) { return x.R; }), avg = recent.length ? recent.reduce(function (a, v) { return a + v; }, 0) / recent.length : 0;
     gl.forEach(function (g) {
       var pot = cg.pots[g.id], tgt = Math.round(g.target), prog = Math.max(0, Math.min(100, pot / tgt * 100)), left = tgt - pot;
@@ -4741,7 +4742,7 @@
       sortedBudgets().length ? mBtn("Ausgabe im Budget", function () { moneyMenu = false; moneyTab = "budget"; lsSet("pp-moneytab", "budget"); spendOpen = true; renderSpend(); try { $("spendform").scrollIntoView({ block: "center" }); $("samount").focus(); } catch (x) {} }) : null,
       mBtn("Auszahlung", function () { moneyMenu = false; moneyEdit = "extra:out"; renderMoney(); }),
       mBtn("Einzahlung", function () { moneyMenu = false; moneyEdit = "extra:in"; renderMoney(); }),
-      mBtn("Regelmäßige Zahlung", function () { moneyMenu = false; moneyTab = "fix"; lsSet("pp-moneytab", "fix"); moneyEdit = "fixed:new"; renderSpend(); })));
+      mBtn("Regelmäßige Zahlung", function () { moneyMenu = false; moneyTab = "stat"; lsSet("pp-moneytab", "stat"); moneyEdit = "fixed:new"; renderSpend(); })));
     if (moneyEdit === "acct" && est) head.append(h("p", { class: "meta" }, "Letzter echter Stand: " + eur(a.bal) + " am " + fmtY(a.date) + ". Seitdem: Eingänge " + signed(est.parts.inc + est.parts.extra) + ", Ausgaben " + signed(-est.parts.spend) + ", Fixkosten " + signed(-est.parts.fixed) + "."),
       h("p", { class: "mwarn" }, "Der Stand ist eine Schätzung, nicht live von der Bank. Setz ihn ab und zu auf den echten Wert."));
     if (moneyEdit === "acct") {
@@ -4775,7 +4776,7 @@
     renderFixed(fix);
     renderCatEditor();
     var onBudget = moneyTab === "budget";
-    goal.hidden = !onBudget; extra.hidden = moneyTab !== "konto"; fix.hidden = moneyTab !== "fix"; $("moneyrec").hidden = moneyTab !== "stat";
+    goal.hidden = !onBudget; extra.hidden = moneyTab !== "konto"; fix.hidden = moneyTab !== "stat"; $("moneyrec").hidden = moneyTab !== "stat";
   }
   /* Alle Buchungen in einer Liste: Budget-Ausgaben, Ein-/Auszahlungen und wiederkehrende Zahlungen */
   var ledgerMax = 30;
@@ -4799,13 +4800,16 @@
     var up = recurEvents(t, dnToStr(dn(t) + 30)).filter(function (e) { return !e.paid; }).sort(function (x, y) { return x.date.localeCompare(y.date); });
     if (up.length) {
       var ul = h("ul", { class: "mlist" });
-      up.slice(0, 12).forEach(function (e) { ul.append(h("li", null, h("span", null, e.r.name, h("small", null, fmtY(e.date) + " · " + recurText(e.r))), h("b", { class: e.amt < 0 ? "neg" : "pos" }, signed(e.amt)))); });
-      wrap.append(h("details", { class: "mclose" }, h("summary", null, "Demnächst fällig (30 Tage): " + up.length), ul));
+      up.slice(0, 12).forEach(function (e) { ul.append(h("li", { class: "mold" }, h("span", null, e.r.name, h("small", null, fmtY(e.date) + " · " + recurText(e.r))), h("b", { class: e.amt < 0 ? "neg" : "pos" }, signed(e.amt)))); });
+      var ud = h("details", { class: "mclose" }, h("summary", null, "Geplant: nächste 30 Tage (" + up.length + ")"), ul);
+      ud.open = lsGet("pp-fold-upc") === "1";
+      ud.addEventListener("toggle", function () { lsSet("pp-fold-upc", ud.open ? "1" : "0"); });
+      wrap.append(ud);
     }
     if (!items.length) wrap.append(h("p", { class: "fair" }, "Noch keine Buchungen. Mit dem grünen Plus oben trägst du Ausgaben, Einzahlungen und Auszahlungen ein."));
     var ls = h("ul", { class: "mlist" });
     items.slice(0, ledgerMax).forEach(function (e) {
-      var li = h("li", e.old ? { class: "mold" } : null, h("span", null, e.label, h("small", null, fmtY(e.date) + " · " + e.sub + (e.old ? " · vor dem Kontostand" : ""))), h("b", { class: e.amt < 0 ? "neg" : "pos" }, signed(e.amt)));
+      var li = h("li", null, h("span", null, e.label, h("small", null, fmtY(e.date) + " · " + e.sub + (e.old ? " · vor dem Kontostand" : ""))), h("b", { class: e.amt < 0 ? "neg" : "pos" }, signed(e.amt)));
       if (e.id) li.append(h("button", { class: "x", type: "button", "aria-label": "Buchung löschen", onclick: function () { moneySave({ extras: moneyArr("extras", 100).filter(function (x) { return x.id !== e.id; }) }).then(renderSpend); } }, "×"));
       ls.append(li);
     });
@@ -4861,12 +4865,7 @@
     return out.sort(function (a, b) { return b.amt - a.amt; }).slice(0, 8);
   }
   function renderFixed(box) {
-    var all = recurAll(), sumI = monthlyIncome(), sumF = monthlyFixed(), t = todayStr();
-    box.append(h("section", { class: "panel" }, h("h2", null, "Monat im Überblick"),
-      h("div", { class: "mrow" }, h("span", null, "Einzahlungen"), h("b", { class: "pos" }, signed(sumI))),
-      h("div", { class: "mrow" }, h("span", null, "Regelmäßige Auszahlungen"), h("b", { class: "neg" }, signed(-sumF))),
-      h("div", { class: "mrow tot" }, h("span", null, "Bleibt davon übrig"), h("b", { class: sumI - sumF < 0 ? "neg" : "pos" }, signed(sumI - sumF))),
-      h("p", { class: "meta" }, "Davon geht noch das Budget für Essen, Freizeit usw. ab. Andere Rhythmen sind auf einen Monat umgerechnet.")));
+    var all = recurAll(), t = todayStr();
     var fp = h("section", { class: "panel" }, h("h2", null, "Regelmäßige Zahlungen"));
     if (!all.length) fp.append(h("p", { class: "fair" }, "Noch nichts eingetragen. Trag Einzahlungen (z. B. Gehalt am 25.) und Auszahlungen (Miete, Strom, Handy, Abos) ein. Du bestimmst den Abstand selbst, zum Beispiel alle 2 Wochen oder alle 3 Monate."));
     var fl = h("ul", { class: "mlist" });
@@ -4914,7 +4913,7 @@
   function applyMoneyTabs() {
     var onB = moneyTab === "budget";
     ["budgetbar", "budgetform", "spendform", "spendopen", "spendlist"].forEach(function (id) { if (!onB) $(id).hidden = true; });
-    if (moneyTab === "konto" || moneyTab === "fix") $("spendsum").hidden = true;
+    if (moneyTab === "konto") $("spendsum").hidden = true;
     $("spendopen").hidden = true;
     if (moneyTab !== "stat") { $("spendstat").hidden = true; $("spendcats").hidden = true; }
     $("moneycats").hidden = moneyTab !== "stat";
