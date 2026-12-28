@@ -1576,6 +1576,8 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 128, t: ["Kochbuch: Neues Kamera-Symbol neben „+ Gericht“. Foto einer Buchseite oder Screenshot wählen, das Bild steht als Vorlage neben dem Textfeld. Den Text fügst du ein (Texterkennung deines Handys), die App sortiert Zutaten, Zubereitung und Dauer. Das Bild wird nicht gespeichert."] },
+    { v: 127, t: ["Buchungen: Der Ausgaben-Verlauf und die geplanten Zahlungen sind aus dem Budget in den Reiter „Buchungen“ gewandert. Dort kannst du Ausgaben auch löschen. Zukünftiges und die nächsten 30 Tage stehen im Fenster „Geplant“.", "Die Farbe einer Kategorie erscheint als Rand an den Buchungen.", "Statistik: „Alle wiederkehrenden Zahlungen“ und „Regelmäßige Zahlungen“ sind eine gemeinsame Liste."] },
     { v: 126, t: ["Finanzen: Die Reiter heißen jetzt Budget, Buchungen und Statistik (Budget steht wieder vorne).", "Buchungen: Vergangene Zahlungen sind normal lesbar. Die geplanten Zahlungen der nächsten 30 Tage stehen in einem kleinen Fenster zum Auf- und Zuklappen, leicht ausgegraut.", "„Regelmäßig“ ist in die Statistik gewandert."] },
     { v: 125, t: ["Finanzen sind jetzt wie ein Konto: Im neuen Tab „Konto“ stehen alle Buchungen in einer Liste (Budget-Ausgaben, Einzahlungen, Auszahlungen und regelmäßige Zahlungen).", "Ausgaben außerhalb eines Budgets gehen jetzt auch: Sie werden als Auszahlung im Konto gebucht und zählen im Kontostand und in der Statistik.", "Regelmäßige Zahlungen (Eingänge und Fixkosten zusammen) mit selbst gewähltem Abstand: alle X Tage, Wochen, Monate oder Jahre, mit Startdatum und optionalem Ende. Alte Eingänge und Fixkosten werden übernommen.", "Statistik: neue Übersicht mit allen wiederkehrenden Zahlungen und Eingängen.", "Sparziele: pro Ziel wählbar, ob es aus dem Budget-Überschuss oder aus dem Gesamt-Kontostand gefüllt wird.", "Adventskalender-Kranz bleibt bis zum 26. Dezember sichtbar."] },
     { v: 124, t: ["Adventskalender: Das Kranz-Symbol in der Ecke gibt es nur noch vom 1. bis 25. Dezember, danach verschwindet es bis zum nächsten Jahr. Die Fotos bleiben in den Einstellungen unter „Extras“. Ab 2027 hat der Kalender 25 Türen."] },
@@ -2599,10 +2601,36 @@
       var ta = h("textarea", { class: "pastebox", rows: "6", maxlength: "30000", placeholder: "Hier den kopierten Text der Rezeptseite einfügen", "aria-label": "Rezepttext von einer Webseite" });
       ta.value = draft.pasteText || "";
       ta.addEventListener("input", function () { draft.pasteText = ta.value; });
-      pasteEl = h("details", { class: "add pastedet" }, h("summary", null, "📋 Rezept von einer Webseite einfügen"),
+      var scanBox = h("div", { class: "scanbox" });
+      var fileIn = h("input", { type: "file", accept: "image/*", class: "scanfile", "aria-label": "Foto oder Screenshot wählen" });
+      fileIn.addEventListener("change", function () {
+        var f = fileIn.files && fileIn.files[0]; if (!f) return;
+        var fr = new FileReader();
+        fr.onload = function () {
+          var im = new Image();
+          im.onload = function () {
+            var k = Math.min(1, 1600 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
+            cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+            cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+            draft.scanImg = cv.toDataURL("image/jpeg", 0.8); draft.scanOpen = true; renderEditor();
+          };
+          im.onerror = function () { toast("Dieses Bild konnte nicht geöffnet werden."); };
+          im.src = String(fr.result);
+        };
+        fr.readAsDataURL(f);
+      });
+      scanBox.append(h("p", { class: "hint" }, "Foto von einer Buchseite oder Screenshot wählen. Das Bild bleibt nur auf deinem Gerät und wird nicht gespeichert. Es dient als Vorlage neben dem Textfeld."), fileIn);
+      if (draft.scanImg) {
+        var sw = h("div", { class: "scanwrap" + (draft.scanBig ? " big" : "") }, h("img", { class: "scanimg", src: draft.scanImg, alt: "Vorlage: gescanntes Rezept" }));
+        sw.addEventListener("click", function () { draft.scanBig = !draft.scanBig; sw.classList.toggle("big", draft.scanBig); });
+        scanBox.append(sw, h("p", { class: "hint" }, "Tippe auf das Bild zum Vergrößern. Hol den Text aus dem Bild mit der Texterkennung deines Handys (Text im Foto lange antippen und kopieren, oder eine Offline-Text-App) und füge ihn unten ein. Oder tippe ihn einfach ab."));
+      }
+      pasteEl = h("details", { class: "add pastedet" }, h("summary", null, "📷 Foto scannen oder 📋 Text einfügen"),
+        scanBox,
         h("div", { class: "setbody" },
           h("p", { class: "hint" }, "Auf der Rezeptseite den ganzen Text markieren und kopieren (am Computer Strg+A, dann Strg+C; am Handy lange tippen, „Alles auswählen“, „Kopieren“). Hier einfügen und auf „Übernehmen“ tippen. Zutaten, Zubereitung und Dauer werden eingetragen, ihr prüft sie danach."),
           ta, h("div", { class: "row" }, h("button", { class: "primary", type: "button", onclick: applyPaste }, "Übernehmen"))));
+      if (draft.scanOpen) pasteEl.open = true;
     }
     var panel = h("div", { class: "panel" }, h("h2", null, draft.id ? "Gericht bearbeiten" : "Neues Gericht"), nameIn, effIn, timeIn, mealIn);
     if (labelDefs.length) {
@@ -2749,7 +2777,7 @@
     if (r.minutes) draft.minutes = r.minutes;
     if (r.recipe) draft.recipe = r.recipe;
     if (r.ings.length) draft.ings = r.ings.map(function (g) { var o = { name: g.name, store: resolveStore(guessStore(g.name) || curStore), touched: false }; if (g.k) o.k = g.k; return o; });
-    draft.pasteText = "";
+    draft.pasteText = ""; draft.scanOpen = false;
     renderEditor();
     var nm0 = $("recname"); if (nm0 && nm0.scrollIntoView) nm0.scrollIntoView({ block: "center" });
     toast("Gelesen: " + r.ings.length + (r.ings.length === 1 ? " Zutat" : " Zutaten") + (r.minutes ? ", " + r.minutes + " Min." : "") + ". Bitte kurz prüfen, dann speichern.");
@@ -4772,7 +4800,6 @@
 
     /* --- Konto: alle Buchungen --- */
     extra.append(renderLedger());
-    renderRecStat($("moneyrec"));
     renderFixed(fix);
     renderCatEditor();
     var onBudget = moneyTab === "budget";
@@ -4780,64 +4807,48 @@
   }
   /* Alle Buchungen in einer Liste: Budget-Ausgaben, Ein-/Auszahlungen und wiederkehrende Zahlungen */
   var ledgerMax = 30;
-  function ledgerItems() {
+  function ledgerItems(future) {
     var a = moneyDoc.acct, t = todayStr(), out = [], d90 = dnToStr(dn(t) - 90);
     function old(date, at) { return !!a && (date < a.date || (date === a.date && (at || 0) <= (a.at || 0))); }
+    function ok(d) { return future ? d > t : d <= t; }
     spends.forEach(function (x) {
-      if (!x.date || x.date > t) return;
-      out.push({ date: x.date, at: x.at || 0, amt: -(x.amount || 0), label: x.place || x.what || x.category || "Ausgabe", sub: (x.category ? x.category + " · " : "") + "Budget", old: old(x.date, x.at) });
+      if (!x.date || !ok(x.date)) return;
+      var cat = String(x.category || "").trim() || "Sonstiges", rt = repeatText(x);
+      out.push({ date: x.date, at: x.at || 0, amt: -(x.amount || 0), label: catInfo(cat).e + " " + (x.what || x.place || cat), sub: [cat, x.place && x.what ? x.place : "", rt ? "↻ " + rt : "", x.planned ? "" : "Budget"].filter(Boolean).join(" · "), old: !future && old(x.date, x.at), color: catInfo(cat).c, sp: x });
     });
     moneyArr("extras", 100).forEach(function (e) {
-      if (!e.date || e.date > t) return;
-      out.push({ date: e.date, at: e.at || 0, amt: Number(e.amt) || 0, label: e.note || (e.amt < 0 ? "Auszahlung" : "Einzahlung"), sub: (e.cat ? e.cat + " · " : "") + (e.by ? e.by : "Buchung"), old: !!a && (e.at || 0) <= (a.at || 0), id: e.id });
+      if (!e.date || !ok(e.date)) return;
+      out.push({ date: e.date, at: e.at || 0, amt: Number(e.amt) || 0, label: (e.cat ? catInfo(e.cat).e + " " : "") + (e.note || (e.amt < 0 ? "Auszahlung" : "Einzahlung")), sub: (e.cat ? e.cat + " · " : "") + (e.by ? e.by : "Buchung"), old: !future && !!a && (e.at || 0) <= (a.at || 0), id: e.id, color: e.cat ? catInfo(e.cat).c : "" });
     });
-    recurEvents(a && a.date > d90 ? a.date : d90, t).forEach(function (e) { if (e.paid) return; out.push({ date: e.date, at: 0, amt: e.amt, label: e.r.name, sub: "regelmäßig · " + recurText(e.r), old: false }); });
-    return out.sort(function (x, y) { return y.date.localeCompare(x.date) || y.at - x.at; });
+    if (future) recurEvents(t, dnToStr(dn(t) + 30)).forEach(function (e) { if (!e.paid) out.push({ date: e.date, at: 0, amt: e.amt, label: e.r.name, sub: "regelmäßig · " + recurText(e.r), old: false }); });
+    else recurEvents(a && a.date > d90 ? a.date : d90, t).forEach(function (e) { if (!e.paid) out.push({ date: e.date, at: 0, amt: e.amt, label: e.r.name, sub: "regelmäßig · " + recurText(e.r), old: false }); });
+    return out.sort(function (x, y) { return future ? x.date.localeCompare(y.date) || x.at - y.at : y.date.localeCompare(x.date) || y.at - x.at; });
+  }
+  function ledgerRow(e, faded) {
+    var li = h("li", { class: faded ? "mold" : "" }, h("span", null, e.label, h("small", null, fmtY(e.date) + " · " + e.sub + (e.old ? " · vor dem Kontostand" : ""))), h("b", { class: e.amt < 0 ? "neg" : "pos" }, signed(e.amt)));
+    if (e.color) { li.classList.add("macc"); li.style.borderLeftColor = e.color; }
+    if (e.id) li.append(h("button", { class: "x", type: "button", "aria-label": "Buchung löschen", onclick: function () { moneySave({ extras: moneyArr("extras", 100).filter(function (x) { return x.id !== e.id; }) }).then(renderSpend); } }, "×"));
+    else if (e.sp) li.append(h("button", { class: "x", type: "button", "aria-label": "Ausgabe löschen", onclick: function () { delSpend(e.sp); } }, "×"));
+    return li;
   }
   function renderLedger() {
-    var wrap = h("section", { class: "panel" }, h("h2", null, "Buchungen")), items = ledgerItems(), t = todayStr();
+    var wrap = h("section", { class: "panel" }, h("h2", null, "Buchungen")), items = ledgerItems(false), up = ledgerItems(true);
     if (!moneyDoc.acct) wrap.append(h("p", { class: "mwarn" }, "Setz oben mit dem Stift den echten Kontostand. Danach rechnet die App alles mit."));
-    var up = recurEvents(t, dnToStr(dn(t) + 30)).filter(function (e) { return !e.paid; }).sort(function (x, y) { return x.date.localeCompare(y.date); });
     if (up.length) {
       var ul = h("ul", { class: "mlist" });
-      up.slice(0, 12).forEach(function (e) { ul.append(h("li", { class: "mold" }, h("span", null, e.r.name, h("small", null, fmtY(e.date) + " · " + recurText(e.r))), h("b", { class: e.amt < 0 ? "neg" : "pos" }, signed(e.amt)))); });
-      var ud = h("details", { class: "mclose" }, h("summary", null, "Geplant: nächste 30 Tage (" + up.length + ")"), ul);
+      up.forEach(function (e) { ul.append(ledgerRow(e, true)); });
+      var ud = h("details", { class: "mclose" }, h("summary", null, "Geplant (" + up.length + ")"), ul);
       ud.open = lsGet("pp-fold-upc") === "1";
       ud.addEventListener("toggle", function () { lsSet("pp-fold-upc", ud.open ? "1" : "0"); });
       wrap.append(ud);
     }
     if (!items.length) wrap.append(h("p", { class: "fair" }, "Noch keine Buchungen. Mit dem grünen Plus oben trägst du Ausgaben, Einzahlungen und Auszahlungen ein."));
     var ls = h("ul", { class: "mlist" });
-    items.slice(0, ledgerMax).forEach(function (e) {
-      var li = h("li", null, h("span", null, e.label, h("small", null, fmtY(e.date) + " · " + e.sub + (e.old ? " · vor dem Kontostand" : ""))), h("b", { class: e.amt < 0 ? "neg" : "pos" }, signed(e.amt)));
-      if (e.id) li.append(h("button", { class: "x", type: "button", "aria-label": "Buchung löschen", onclick: function () { moneySave({ extras: moneyArr("extras", 100).filter(function (x) { return x.id !== e.id; }) }).then(renderSpend); } }, "×"));
-      ls.append(li);
-    });
+    items.slice(0, ledgerMax).forEach(function (e) { ls.append(ledgerRow(e, false)); });
     if (items.length) wrap.append(ls);
     if (items.length > ledgerMax) wrap.append(h("div", { class: "row" }, mBtn("Mehr anzeigen", function () { ledgerMax += 30; renderMoney(); })));
-    wrap.append(h("p", { class: "meta" }, "Ausgaben aus dem Budget stehen hier automatisch mit drin. Löschen kannst du sie im Budget-Tab."));
+    wrap.append(h("p", { class: "meta" }, "Geplant: Zahlungen in der Zukunft und regelmäßige Zahlungen der nächsten 30 Tage. Der farbige Rand zeigt die Kategorie."));
     return wrap;
-  }
-  /* Statistik: alle sich wiederholenden Zahlungen und Eingänge auf einen Blick */
-  function renderRecStat(box) {
-    if (!box) return;
-    var rows = [], seen = {};
-    recurAll().forEach(function (r) { var v = recurAmt(r).amt; rows.push({ name: r.name, amt: v, txt: recurText(r), pm: perMonth(v, r.every, r.unit), src: "Regelmäßig" }); });
-    spends.slice().sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }).forEach(function (x) {
-      if (!x.repeat || !x.series || seen[x.series]) return; seen[x.series] = 1;
-      var ev = x.repeat === "custom" ? x.every : 1, un = x.repeat === "week" ? "w" : x.repeat === "year" ? "j" : x.repeat === "custom" ? x.unit : "m";
-      rows.push({ name: x.place || x.what || x.category || "Ausgabe", amt: -(x.amount || 0), txt: repeatText(x), pm: perMonth(-(x.amount || 0), ev, un), src: "Budget" });
-    });
-    if (!rows.length) return;
-    rows.sort(function (x, y) { return y.pm - x.pm; });
-    var inc = rows.reduce(function (a, r) { return r.pm > 0 ? a + r.pm : a; }, 0), out = rows.reduce(function (a, r) { return r.pm < 0 ? a - r.pm : a; }, 0);
-    var ul = h("ul", { class: "mlist" });
-    rows.forEach(function (r) { ul.append(h("li", null, h("span", null, r.name, h("small", null, r.txt + " · " + r.src + " · ca. " + signed(r.pm) + " im Monat")), h("b", { class: r.amt < 0 ? "neg" : "pos" }, signed(r.amt)))); });
-    box.append(h("section", { class: "panel" }, h("h2", null, "Alle wiederkehrenden Zahlungen"), ul,
-      h("div", { class: "mrow" }, h("span", null, "Eingänge pro Monat"), h("b", { class: "pos" }, signed(inc))),
-      h("div", { class: "mrow" }, h("span", null, "Ausgaben pro Monat"), h("b", { class: "neg" }, signed(-out))),
-      h("div", { class: "mrow tot" }, h("span", null, "Bleibt"), h("b", { class: inc - out < 0 ? "neg" : "pos" }, signed(inc - out))),
-      h("p", { class: "meta" }, "Monatswerte sind umgerechnet. Aus dem Budget zählen nur Ausgaben mit Wiederholung.")));
   }
   function signed(c) { return (c > 0 ? "+" : c < 0 ? "−" : "") + eur(Math.abs(c)); }
 
@@ -4866,16 +4877,30 @@
   }
   function renderFixed(box) {
     var all = recurAll(), t = todayStr();
-    var fp = h("section", { class: "panel" }, h("h2", null, "Regelmäßige Zahlungen"));
+    var fp = h("section", { class: "panel" }, h("h2", null, "Wiederkehrende Zahlungen"));
     if (!all.length) fp.append(h("p", { class: "fair" }, "Noch nichts eingetragen. Trag Einzahlungen (z. B. Gehalt am 25.) und Auszahlungen (Miete, Strom, Handy, Abos) ein. Du bestimmst den Abstand selbst, zum Beispiel alle 2 Wochen oder alle 3 Monate."));
-    var fl = h("ul", { class: "mlist" });
-    all.slice().sort(function (x, y) { return (recurAmt(y).amt > 0) - (recurAmt(x).amt > 0) || Math.abs(recurAmt(y).amt) - Math.abs(recurAmt(x).amt); }).forEach(function (f) {
+    var rowsL = [], seenS = {};
+    all.forEach(function (f) {
       var r = recurAmt(f), up = r.est && Number(f.amt) < 0 && r.last[0] > -Number(f.amt) * 1.1, nx = recurDates(f, dnToStr(dn(t) - 1), dnToStr(dn(t) + 800))[0];
-      fl.append(h("li", { class: "mfix" }, h("span", null, f.name + " · " + recurText(f), h("small", null, (nx ? "nächste am " + fmtY(nx) : "keine weitere Zahlung") + (r.est ? " · ca. aus den letzten Ausgaben (" + r.last.map(function (v) { return eur(v); }).join(", ") + ")" + (up ? " · ⚠️ teurer geworden" : "") : ""))),
+      rowsL.push({ amt: r.amt, pm: perMonth(r.amt, f.every, f.unit), li: h("li", { class: "mfix" }, h("span", null, f.name + " · " + recurText(f), h("small", null, (nx ? "nächste am " + fmtY(nx) : "keine weitere Zahlung") + (r.est ? " · ca. aus den letzten Ausgaben (" + r.last.map(function (v) { return eur(v); }).join(", ") + ")" + (up ? " · ⚠️ teurer geworden" : "") : ""))),
         h("b", { class: r.amt < 0 ? "neg" : "pos" }, (r.est ? "ca. " : "") + signed(r.amt)),
-        h("button", { class: "xedit", type: "button", "aria-label": f.name + " bearbeiten", onclick: function () { moneyEdit = "fixed:" + f.id; renderMoney(); } }, "✎")));
+        h("button", { class: "xedit", type: "button", "aria-label": f.name + " bearbeiten", onclick: function () { moneyEdit = "fixed:" + f.id; renderMoney(); } }, "✎")) });
     });
-    if (all.length) fp.append(fl);
+    spends.slice().sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }).forEach(function (x) {
+      if (!x.repeat || !x.series || seenS[x.series]) return; seenS[x.series] = 1;
+      var ev = x.repeat === "custom" ? x.every : 1, un = x.repeat === "week" ? "w" : x.repeat === "year" ? "j" : x.repeat === "custom" ? x.unit : "m", v = -(x.amount || 0);
+      rowsL.push({ amt: v, pm: perMonth(v, ev, un), li: h("li", null, h("span", null, x.place || x.what || x.category || "Ausgabe", h("small", null, repeatText(x) + " · aus dem Budget (löschen unter „Buchungen“)")), h("b", { class: "neg" }, signed(v))) });
+    });
+    rowsL.sort(function (x, y) { return (y.amt > 0) - (x.amt > 0) || Math.abs(y.amt) - Math.abs(x.amt); });
+    var fl = h("ul", { class: "mlist" }); rowsL.forEach(function (r) { fl.append(r.li); });
+    if (rowsL.length) {
+      fp.append(fl);
+      var sI = rowsL.reduce(function (a, r) { return r.pm > 0 ? a + r.pm : a; }, 0), sO = rowsL.reduce(function (a, r) { return r.pm < 0 ? a - r.pm : a; }, 0);
+      fp.append(h("div", { class: "mrow" }, h("span", null, "Eingänge pro Monat"), h("b", { class: "pos" }, signed(sI))),
+        h("div", { class: "mrow" }, h("span", null, "Ausgaben pro Monat"), h("b", { class: "neg" }, signed(-sO))),
+        h("div", { class: "mrow tot" }, h("span", null, "Bleibt"), h("b", { class: sI - sO < 0 ? "neg" : "pos" }, signed(sI - sO))),
+        h("p", { class: "meta" }, "Monatswerte sind umgerechnet."));
+    }
     var m = /^fixed:(.+)$/.exec(moneyEdit || "");
     if (m) {
       var cur = all.filter(function (x) { return x.id === m[1]; })[0] || null, cv = cur ? recurAmt(cur).amt : 0;
@@ -5007,38 +5032,7 @@
 
     /* Liste */
     if (!mine.length) {
-      lst.append(h("div", { class: "empty" }, h("b", null, "Noch keine Ausgaben in diesem Budget"), h("span", null, "Trag oben die erste Ausgabe ein, zum Beispiel 12,50 bei Aldi für das Wocheneinkauf.")));
-    } else {
-      var rows = mine.slice().sort(function (a, c) { return String(c.date).localeCompare(String(a.date)) || (c.at || 0) - (a.at || 0); });
-      var ul = h("ul", { class: "spends" });
-      rows.forEach(function (s) {
-        var meta = [String(s.category || "").trim() || "Sonstiges", s.place, s.date ? fmt(s.date) : "", repeatText(s) ? "↻ " + repeatText(s) : ""].filter(Boolean).join(" · ");
-        ul.append(h("li", { class: isNewId("spend", s.id) ? "glidein" : "" },
-          h("span", { class: "sw" }, catInfo(s.category).e + " " + (s.what || String(s.category || "").trim() || "Ausgabe")),
-          h("span", { class: "sa" }, eur(s.amount || 0)),
-          h("button", { class: "x", type: "button", "aria-label": "Ausgabe löschen", onclick: function () { delSpend(s); } }, "×"),
-          h("span", { class: "sm" }, meta)));
-      });
-      var sdet = h("details", { class: "group fold" }, h("summary", null, h("h2", null, "Ausgaben-Verlauf", h("span", { class: "n" }, String(mine.length))), h("span", { class: "chev", "aria-hidden": "true" })), ul);
-      sdet.open = lsGet("pp-fold-spend") !== "0";
-      sdet.addEventListener("toggle", function () { lsSet("pp-fold-spend", sdet.open ? "1" : "0"); });
-      lst.append(sdet);
-    }
-    var planned = spends.filter(function (x) { return x.planned && !x.budget; }).sort(function (a, c) { return String(a.date).localeCompare(String(c.date)); });
-    if (planned.length) {
-      var pl = h("ul", { class: "spends" });
-      planned.forEach(function (s) {
-        var meta = [String(s.category || "").trim() || "Sonstiges", s.place, s.date ? fmt(s.date) : "", repeatText(s) ? "↻ " + repeatText(s) : ""].filter(Boolean).join(" · ");
-        pl.append(h("li", null,
-          h("span", { class: "sw" }, s.what || String(s.category || "").trim() || "Zahlung"),
-          h("span", { class: "sa" }, eur(s.amount || 0)),
-          h("button", { class: "x", type: "button", "aria-label": "Geplante Zahlung löschen", onclick: function () { delSpend(s); } }, "×"),
-          h("span", { class: "sm" }, meta)));
-      });
-      var pdet = h("details", { class: "group fold" }, h("summary", null, h("h2", null, "Geplante Zahlungen", h("span", { class: "n" }, String(planned.length))), h("span", { class: "chev", "aria-hidden": "true" })), pl);
-      pdet.open = lsGet("pp-fold-plan") !== "0";
-      pdet.addEventListener("toggle", function () { lsSet("pp-fold-plan", pdet.open ? "1" : "0"); });
-      lst.append(pdet);
+      lst.append(h("div", { class: "empty" }, h("b", null, "Noch keine Ausgaben in diesem Budget"), h("span", null, "Trag mit dem grünen Plus die erste Ausgabe ein. Alle Ausgaben stehen im Reiter „Buchungen“.")));
     }
     var exPie = moneyArr("extras", 100).filter(function (e) { return e.amt < 0 && e.cat && e.date >= b.start && e.date <= b.end; }).map(function (e) { return { amount: -e.amt, category: e.cat, place: e.note, date: e.date }; });
     renderCats(cats, mine.concat(exPie), spent + exPie.reduce(function (a, x) { return a + x.amount; }, 0));
@@ -5331,6 +5325,7 @@
   $("cooksearch").addEventListener("input", function (e) { cookQ = e.target.value; renderCook(); });
   $("cooksearchclear").addEventListener("click", function () { cookQ = ""; $("cooksearch").value = ""; renderCook(); $("cooksearch").focus(); });
   $("newrecipe").addEventListener("click", function () { openEditor(null); });
+  $("scanrecipe").addEventListener("click", function () { openEditor(null); draft.scanOpen = true; renderEditor(); });
   $("pickclear").addEventListener("click", function () { picked = {}; renderCook(); });
   $("pickgo").addEventListener("click", function () {
     if (!Object.keys(picked).length) return;

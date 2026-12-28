@@ -1388,3 +1388,11 @@ body[class*="season-"] .panel:nth-child(3n+2)::after { content: var(--sd2); posi
 .xedit { border: 0; background: transparent; color: var(--muted); min-width: 36px; min-height: 36px; border-radius: 50%; font-size: 1.1rem; line-height: 1; }
 .xedit:hover { color: var(--ink); }
 .mlist li.mold { opacity: 0.55; }
+.mlist li.macc { border-left: 4px solid transparent; padding-left: 8px; }
+.scanbtn { flex: none; }
+.scanbtn svg { width: 22px; height: 22px; }
+.scanbox { display: flex; flex-direction: column; gap: 8px; padding: 0 0 10px; }
+.scanwrap { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.scanimg { display: block; width: 100%; height: auto; }
+.scanwrap.big .scanimg { width: 220%; max-width: none; }
+.scanbtn { margin-left: auto; }
