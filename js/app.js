@@ -1575,6 +1575,7 @@
   }
   /* Neuigkeiten: pro Update ein Eintrag (neueste zuerst). Beim ersten Öffnen nach einem Update erscheint ein Fenster. */
   var CHANGELOG = [
+    { v: 130, t: ["Buchungen: Antippen öffnet die Buchung zum Bearbeiten (Betrag, Art, Kategorie, Datum, Ort, Notiz, Bild).", "Die Buchungen sind in Monatsabschnitte geteilt, mit der Summe des Monats."] },
     { v: 129, t: ["Finanzen neu geordnet: Das große Plus oben öffnet direkt ein Blatt für Ausgabe oder Einnahme (Betrag, Kategorie, Datum, Ort, Notiz, Bild per Kamera oder Upload, optional wiederkehrend).", "Das Budget ist nur noch ein Zähler: Es zählt alle Buchungen des Kontos im Zeitraum. Man bucht nicht mehr extra ins Budget.", "Das Feld „Ausgabe eintragen“ unter dem Budget ist weg. Buchungen und zukünftige Zahlungen stehen im Reiter „Buchungen“.", "Statistik: nur noch das Tortendiagramm. „Wiederkehrende Zahlungen“ und die lange Statistik unten sind vorerst weg."] },
     { v: 128, t: ["Kochbuch: Neues Kamera-Symbol neben „+ Gericht“. Foto einer Buchseite oder Screenshot wählen, das Bild steht als Vorlage neben dem Textfeld. Den Text fügst du ein (Texterkennung deines Handys), die App sortiert Zutaten, Zubereitung und Dauer. Das Bild wird nicht gespeichert."] },
     { v: 127, t: ["Buchungen: Der Ausgaben-Verlauf und die geplanten Zahlungen sind aus dem Budget in den Reiter „Buchungen“ gewandert. Dort kannst du Ausgaben auch löschen. Zukünftiges und die nächsten 30 Tage stehen im Fenster „Geplant“.", "Die Farbe einer Kategorie erscheint als Rand an den Buchungen.", "Statistik: „Alle wiederkehrenden Zahlungen“ und „Regelmäßige Zahlungen“ sind eine gemeinsame Liste."] },
@@ -4830,7 +4831,7 @@
     });
     moneyArr("extras", 100).forEach(function (e) {
       if (!e.date || !ok(e.date)) return;
-      out.push({ date: e.date, at: e.at || 0, amt: Number(e.amt) || 0, label: (e.cat ? catInfo(e.cat).e + " " : "") + (e.note || (e.amt < 0 ? "Auszahlung" : "Einzahlung")), sub: (e.cat ? e.cat + " · " : "") + (e.by ? e.by : "Buchung"), old: !future && !!a && (e.at || 0) <= (a.at || 0), id: e.id, color: e.cat ? catInfo(e.cat).c : "" });
+      out.push({ date: e.date, at: e.at || 0, amt: Number(e.amt) || 0, label: (e.cat ? catInfo(e.cat).e + " " : "") + (e.note || (e.amt < 0 ? "Auszahlung" : "Einzahlung")), sub: (e.cat ? e.cat + " · " : "") + (e.by ? e.by : "Buchung"), old: !future && !!a && (e.at || 0) <= (a.at || 0), id: e.id, ex: e, color: e.cat ? catInfo(e.cat).c : "" });
     });
     if (future) recurEvents(t, dnToStr(dn(t) + 30)).forEach(function (e) { if (!e.paid) out.push({ date: e.date, at: 0, amt: e.amt, label: e.r.name, sub: "regelmäßig · " + recurText(e.r), old: false, rid: e.r.id }); });
     else recurEvents(a && a.date > d90 ? a.date : d90, t).forEach(function (e) { if (!e.paid) out.push({ date: e.date, at: 0, amt: e.amt, label: e.r.name, sub: "regelmäßig · " + recurText(e.r), old: false }); });
@@ -4839,6 +4840,11 @@
   function ledgerRow(e, faded) {
     var li = h("li", { class: faded ? "mold" : "" }, h("span", null, e.label, h("small", null, fmtY(e.date) + " · " + e.sub + (e.old ? " · vor dem Kontostand" : ""))), h("b", { class: e.amt < 0 ? "neg" : "pos" }, signed(e.amt)));
     if (e.color) { li.classList.add("macc"); li.style.borderLeftColor = e.color; }
+    if ((e.sp || e.ex) && !e.rid) {
+      li.classList.add("mtap"); li.tabIndex = 0; li.setAttribute("role", "button"); li.setAttribute("aria-label", e.label + " bearbeiten");
+      li.addEventListener("click", function (ev) { if (ev.target.closest && ev.target.closest("button")) return; openSheetEdit(e); });
+      li.addEventListener("keydown", function (ev) { if ((ev.key === "Enter" || ev.key === " ") && ev.target === li) { ev.preventDefault(); openSheetEdit(e); } });
+    }
     if (e.img) li.querySelector("small").append(" ", h("button", { class: "xedit", type: "button", "aria-label": "Beleg ansehen", onclick: function () { showReceipt(e.img); } }, "📎"));
     if (e.rid) li.append(h("button", { class: "x", type: "button", "aria-label": "Regelmäßige Zahlung beenden", onclick: function () { var all = recurAll(); recurSave(all.filter(function (x) { return x.id !== e.rid; })).then(function () { toast("Regelmäßige Zahlung beendet.", "Rückgängig", function () { recurSave(all); }); renderSpend(); }); } }, "×"));
     else if (e.id) li.append(h("button", { class: "x", type: "button", "aria-label": "Buchung löschen", onclick: function () { moneySave({ extras: moneyArr("extras", 100).filter(function (x) { return x.id !== e.id; }) }).then(renderSpend); } }, "×"));
@@ -4858,8 +4864,17 @@
     }
     if (!items.length) wrap.append(h("p", { class: "fair" }, "Noch keine Buchungen. Mit dem grünen Plus oben trägst du Ausgaben, Einzahlungen und Auszahlungen ein."));
     var ls = h("ul", { class: "mlist" });
-    items.slice(0, ledgerMax).forEach(function (e) { ls.append(ledgerRow(e, false)); });
-    if (items.length) wrap.append(ls);
+    var shown = items.slice(0, ledgerMax), curM = "", curUl = null;
+    shown.forEach(function (e) {
+      var ym = e.date.slice(0, 7);
+      if (ym !== curM) {
+        curM = ym;
+        var tot = items.filter(function (x) { return x.date.slice(0, 7) === ym; }).reduce(function (a, x) { return a + x.amt; }, 0);
+        wrap.append(h("div", { class: "mmonth" }, h("span", null, MONTHS[Number(ym.slice(5, 7)) - 1] + " " + ym.slice(0, 4)), h("b", { class: tot < 0 ? "neg" : "pos" }, signed(tot))));
+        curUl = h("ul", { class: "mlist" }); wrap.append(curUl);
+      }
+      curUl.append(ledgerRow(e, false));
+    });
     if (items.length > ledgerMax) wrap.append(h("div", { class: "row" }, mBtn("Mehr anzeigen", function () { ledgerMax += 30; renderMoney(); })));
     wrap.append(h("p", { class: "meta" }, "Geplant: Zahlungen in der Zukunft und regelmäßige Zahlungen der nächsten 30 Tage. Der farbige Rand zeigt die Kategorie."));
     return wrap;
@@ -5263,18 +5278,34 @@
   function syncKind() {
     var on = sheetKind === "in";
     Array.prototype.forEach.call($("skind").querySelectorAll("button"), function (bt) { bt.setAttribute("aria-pressed", String(bt.getAttribute("data-v") === sheetKind)); });
-    $("sbtn").textContent = on ? "Einnahme hinzufügen" : "Ausgabe hinzufügen";
+    $("sbtn").textContent = sheetEdit ? "Speichern" : on ? "Einnahme hinzufügen" : "Ausgabe hinzufügen";
     $("scat").placeholder = on ? "z. B. Gehalt" : "z. B. Lebensmittel";
   }
-  function syncImg() { $("simgname").textContent = sheetImg ? "📎 Bild angehängt" : ""; $("simgdel").hidden = !sheetImg; }
+  function syncImg() { var has = sheetImg || sheetImgKeep; $("simgname").textContent = has ? "📎 Bild angehängt" : ""; $("simgdel").hidden = !has; }
+  var sheetEdit = null, sheetImgKeep = "";
+  function repVis(on) { $("srepeat").parentNode.hidden = !on; if (!on) $("scustom").hidden = true; }
+  function openSheetEdit(e) {
+    var x = e.sp, ex = e.ex;
+    sheetEdit = x ? { sp: x } : { ex: ex };
+    sheetKind = x ? (isIn(x) ? "in" : "out") : (ex.amt > 0 ? "in" : "out"); sheetImg = null; sheetImgKeep = x && x.img ? x.img : "";
+    $("samount").value = toInput(x ? x.amount || 0 : Math.abs(ex.amt || 0));
+    $("scat").value = x ? x.category || "" : ex.cat || "";
+    $("splace").value = x ? x.place || "" : "";
+    $("swhat").value = x ? x.what || "" : ex.note || "";
+    $("sdate").value = (x ? x.date : ex.date) || todayStr();
+    syncKind(); syncImg(); syncSdateHint(); repVis(false);
+    $("sbtn").textContent = "Speichern"; $("sheettitle").hidden = false;
+    spendOpen = true; renderSpend();
+  }
   function openSheet() {
+    sheetEdit = null; sheetImgKeep = ""; repVis(true); $("sheettitle").hidden = true;
     sheetKind = "out"; sheetImg = null; syncKind(); syncImg();
     ["samount", "scat", "splace", "swhat"].forEach(function (id) { $(id).value = ""; });
     $("sdate").value = todayStr(); $("srepeat").value = ""; syncRepeat(); syncSdateHint();
     spendOpen = true; renderSpend();
     try { $("samount").focus(); } catch (x) {}
   }
-  function closeSheet() { spendOpen = false; renderSpend(); }
+  function closeSheet() { spendOpen = false; sheetEdit = null; renderSpend(); }
   $("skind").addEventListener("click", function (e) { var v = e.target.getAttribute && e.target.getAttribute("data-v"); if (v === "in" || v === "out") { sheetKind = v; syncKind(); } });
   $("sheetbg").addEventListener("click", closeSheet);
   ["simgcam", "simgfile"].forEach(function (id) {
@@ -5283,13 +5314,27 @@
       advResize(f).then(function (blob) { sheetImg = blob; syncImg(); }).catch(function (er) { toast(er && er.message ? er.message : "Das Bild konnte nicht gelesen werden."); });
     });
   });
-  $("simgdel").addEventListener("click", function () { sheetImg = null; syncImg(); });
+  $("simgdel").addEventListener("click", function () { sheetImg = null; sheetImgKeep = ""; syncImg(); });
   $("spendform").addEventListener("submit", function (e) {
     e.preventDefault();
     if (!db) { toast("Keine Verbindung zum Speicher. Bitte lade die Seite neu und melde dich an."); return; }
     var cents = parseEuro($("samount").value);
     if (!cents) { toast("Gib einen Betrag ein, z. B. 12,50."); $("samount").focus(); return; }
     var date = $("sdate").value || todayStr(), isInc = sheetKind === "in";
+    if (sheetEdit) {
+      var ed = sheetEdit, cat = $("scat").value.trim() || (isInc ? "Einnahme" : "Sonstiges"), pic2 = sheetImg;
+      var fin = function () { sheetEdit = null; sheetImg = null; spendOpen = false; toast("Buchung gespeichert."); renderSpend(); };
+      if (ed.ex) {
+        var exs = moneyArr("extras", 100).map(function (x) { return x.id !== ed.ex.id ? x : Object.assign({}, x, { date: date, amt: isInc ? cents : -cents, note: ($("splace").value.trim() + " " + $("swhat").value.trim()).trim().slice(0, 40), cat: cat.slice(0, 30) }); });
+        moneySave({ extras: exs }).then(fin).catch(writeFail); return;
+      }
+      var patch = { amount: cents, category: cat, place: $("splace").value.trim(), what: $("swhat").value.trim(), date: date, kind: isInc ? "in" : "" };
+      var upl = Promise.resolve(true);
+      if (pic2 && db.imgPut) { var pth = "buchung/" + ed.sp.id + ".jpg"; upl = db.imgPut(pth, pic2).then(function () { patch.img = pth; return true; }, function () { toast("Das Bild ließ sich nicht speichern."); return false; }); }
+      else if (!sheetImgKeep && ed.sp.img) patch.img = "";
+      upl.then(function () { return db.doc("spend/" + ed.sp.id).update(patch); }).then(fin).catch(writeFail);
+      return;
+    }
     var doc = { amount: cents, category: $("scat").value.trim() || (isInc ? "Einnahme" : "Sonstiges"), place: $("splace").value.trim(), what: $("swhat").value.trim(), date: date, by: me || "", at: Date.now() };
     if (isInc) doc.kind = "in";
     var rep = $("srepeat").value;
