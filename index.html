@@ -9,11 +9,65 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; font-src 'self'; connect-src https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Putzplan F &amp; C</title>
 <meta name="theme-color" content="#14614F">
-<script src="js/theme.js?v=128"></script>
+    <div class="sheetbg" id="sheetbg" hidden></div>
+    <form class="panel sheet" id="spendform" autocomplete="off" hidden>
+      <div class="seg" id="skind" role="group" aria-label="Art der Buchung">
+        <button type="button" data-v="out" aria-pressed="true">Ausgabe</button>
+        <button type="button" data-v="in" aria-pressed="false">Einnahme</button>
+      </div>
+      <div class="two">
+        <label class="fl" for="samount">Betrag in Euro
+          <input id="samount" type="text" inputmode="decimal" placeholder="z. B. 12,50" required>
+        </label>
+        <label class="fl" for="scat">Kategorie / Unterkategorie
+          <input id="scat" type="text" list="catlist" maxlength="30" placeholder="z. B. Lebensmittel">
+        </label>
+      </div>
+      <datalist id="catlist"></datalist>
+      <div class="two">
+        <label class="fl" for="sdate">Datum
+          <input id="sdate" type="date" required>
+          <span class="meta" id="sdatehint" hidden></span>
+        </label>
+        <label class="fl" for="splace">Ort
+          <input id="splace" type="text" maxlength="40" placeholder="z. B. Aldi">
+        </label>
+      </div>
+      <div class="fl">
+        <label for="swhat">Notiz</label>
+        <div class="noterow">
+          <input id="swhat" type="text" maxlength="80" placeholder="z. B. Wocheneinkauf">
+          <label class="evico" title="Foto aufnehmen" aria-label="Foto aufnehmen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><input class="hidefile" id="simgcam" type="file" accept="image/*" capture="environment"></label>
+          <label class="evico" title="Bild hochladen" aria-label="Bild hochladen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><input class="hidefile" id="simgfile" type="file" accept="image/*"></label>
+        </div>
+        <span class="meta"><span id="simgname"></span> <button class="linkbtn" type="button" id="simgdel" hidden>Bild entfernen</button></span>
+      </div>
+      <label class="fl" for="srepeat">Wiederkehrend?
+        <select id="srepeat">
+          <option value="">Nein, einmalig</option>
+          <option value="week">Jede Woche</option>
+          <option value="month">Jeden Monat</option>
+          <option value="year">Jedes Jahr</option>
+          <option value="custom">Eigener Abstand …</option>
+        </select>
+      </label>
+      <div class="custom" id="scustom" hidden>alle
+        <input id="severy" type="number" min="1" max="999" inputmode="numeric" value="2" aria-label="Anzahl" disabled>
+        <select id="sunit" aria-label="Einheit">
+          <option value="d">Tage</option>
+          <option value="w" selected>Wochen</option>
+          <option value="m">Monate</option>
+          <option value="j">Jahre</option>
+        </select>
+      </div>
+      <div class="row"><button class="primary" type="submit" id="sbtn">Ausgabe hinzufügen</button><button class="linkbtn" type="button" id="spendclose">Abbrechen</button></div>
+    </form>
+
+<script src="js/theme.js?v=129"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css?v=128">
+<link rel="stylesheet" href="css/app.css?v=129">
 </head>
 <body>
 <p class="note" id="bootmsg">Wird geladen …</p>
@@ -523,52 +577,6 @@
     </form>
 
 
-    <form class="panel" id="spendform" autocomplete="off" hidden>
-      <h2>Ausgabe eintragen</h2>
-      <div class="two">
-        <label class="fl" for="samount">Betrag in Euro
-          <input id="samount" type="text" inputmode="decimal" placeholder="z. B. 12,50" required>
-        </label>
-        <label class="fl" for="scat">Kategorie
-          <input id="scat" type="text" list="catlist" maxlength="30" placeholder="z. B. Lebensmittel">
-        </label>
-      </div>
-      <datalist id="catlist"></datalist>
-      <div class="two">
-        <label class="fl" for="splace">Ort
-          <input id="splace" type="text" maxlength="40" placeholder="z. B. Aldi">
-        </label>
-        <label class="fl" for="swhat">Was gekauft
-          <input id="swhat" type="text" maxlength="80" placeholder="z. B. Wocheneinkauf">
-        </label>
-      </div>
-      <div class="two">
-        <label class="fl" for="sdate">Datum
-          <input id="sdate" type="date" required>
-          <span class="meta" id="sdatehint" hidden></span>
-        </label>
-        <label class="fl" for="srepeat">Wiederkehrend?
-          <select id="srepeat">
-            <option value="">Nein, einmalig</option>
-            <option value="week">Jede Woche</option>
-            <option value="month">Jeden Monat</option>
-            <option value="year">Jedes Jahr</option>
-            <option value="custom">Eigener Abstand …</option>
-          </select>
-        </label>
-      </div>
-      <div class="custom" id="scustom" hidden>alle
-        <input id="severy" type="number" min="1" max="999" inputmode="numeric" value="2" aria-label="Anzahl" disabled>
-        <select id="sunit" aria-label="Einheit">
-          <option value="d">Tage</option>
-          <option value="w" selected>Wochen</option>
-          <option value="m">Monate</option>
-          <option value="j">Jahre</option>
-        </select>
-      </div>
-      <div class="row"><button class="primary" type="submit">Ausgabe hinzufügen</button><button class="linkbtn" type="button" id="spendclose">Abbrechen</button></div>
-    </form>
-
     <div class="col" id="moneygoal"></div>
     <div class="col" id="moneyextra"></div>
     <div class="col" id="spendcats"></div>
@@ -652,9 +660,9 @@
 
 <div class="toast" id="toast" hidden><div class="toast-in"><span id="toasttext"></span><button type="button" id="toastbtn" hidden></button></div></div>
 
-<script src="js/vendor/supabase.js?v=128"></script>
+<script src="js/vendor/supabase.js?v=129"></script>
 <script src="js/config.js"></script>
-<script src="js/store-supabase.js?v=128"></script>
-<script src="js/app.js?v=128"></script>
+<script src="js/store-supabase.js?v=129"></script>
+<script src="js/app.js?v=129"></script>
 </body>
 </html>
